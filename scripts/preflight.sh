@@ -50,22 +50,12 @@ for b in bad[:5]: print("    CR:", b)
 sys.exit(1 if bad else 0)
 PY
 
-# .gitattributes 是给本地 git 用的护栏（Windows 上 core.autocrlf=true 会把
-# 脚本写成 CRLF 再提交）。但网页上传会静默丢掉点开头的文件 —— 2026-11-14
-# 的 run 就是因此失败：仓库里没有 .gitattributes，这里硬 fail，编译被拦住。
-# 所以：有它就必须写好 eol=lf；没有它只警告，但要求 workflow 里确实有
-# 运行时 CRLF 归一化步骤兜底（那才是最后一道防线）。
-if [ -f .gitattributes ]; then
-  grep -q 'eol=lf' .gitattributes \
-    && ok ".gitattributes 锁定 LF" \
-    || bad ".gitattributes 存在但没写 eol=lf（本地 git 仍可能写入 CRLF）"
-else
-  if [ -n "$WF" ] && grep -q 'Normalize line endings' "$WF"; then
-    warn "缺 .gitattributes（网页上传会丢点文件）；已有 workflow 归一化兜底，不影响编译"
-  else
-    bad "缺 .gitattributes，且 workflow 没有 CRLF 归一化步骤（CRLF 脚本在路由器上必挂）"
-  fi
-fi
+# 行尾安全不依赖仓库里的 .gitattributes（本仓库已不放它：网页上传会丢点开头
+# 的文件，Windows 本地 git 的 autocrlf 也会捣乱）。真正的防线是 workflow 开头
+# 的 CRLF 归一化步骤（find + sed 逐文件处理，自包含），这里硬断言它在位。
+[ -n "$WF" ] && grep -q 'Normalize line endings' "$WF" \
+  && ok "workflow 有 CRLF 归一化步骤（行尾安全的唯一防线，不依赖 .gitattributes）" \
+  || bad "缺 workflow CRLF 归一化步骤（CRLF 脚本在路由器上必挂）"
 
 # ---------------------------------------------------------------
 sec "3. 旧 rtl_ax_ap WiFi 资产已清除（纯 refactor 口径）"

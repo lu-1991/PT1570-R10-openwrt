@@ -69,8 +69,7 @@
 │   └── verify-fit-boot.py           # 产物 FIT 结构 + bootargs 可启动性校验
 ├── .github/workflows/
 │   └── Build-PT1570-R10.yml         # 唯一 workflow（含插件选择 / 产物校验 / Release）
-├── .gitattributes                   # 全仓锁定 LF
-└── .gitignore                       # 忽略编译产物 / 本地缓存
+└── ──（无 .gitattributes/.gitignore：行尾由 workflow 归一化兜底，编译产物不入库）
 ```
 
 ---
