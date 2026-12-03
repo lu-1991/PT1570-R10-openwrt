@@ -621,10 +621,11 @@ RDP=files/lib/firmware/regulatory.db.p7s
   && [ "$(md5sum "$RDP" 2>/dev/null | cut -d' ' -f1)" = "37d15dd7840f35213ce48f59250c8c6a" ] \
   && ok "regulatory.db.p7s 签名在位（内核验证 regdb 必需）" \
   || bad "regulatory.db.p7s 缺失/损坏（regdb 会被判 invalid）"
-[ -x files/etc/init.d/wifi-regdom ] \
-  && grep -q 'iw reg set CN' files/etc/init.d/wifi-regdom \
-  && ok "wifi-regdom 开机脚本在位（regdomain CN 兜底）" \
-  || bad "缺 wifi-regdom 开机脚本（regdomain 可能停在世界域）"
+# 只验脚本内容，不检查本地文件的 +x：Git mode 不可靠（网页上传一律 100644），
+# 执行权限由 workflow 的 "Apply custom rootfs files" 统一 chmod 0755（5b 节已有护栏）。
+grep -q 'iw reg set CN' files/etc/init.d/wifi-regdom \
+  && ok "wifi-regdom 含 regdomain CN 兜底（+x 由 workflow 统一补）" \
+  || bad "wifi-regdom 缺 iw reg set CN（regdomain 可能停在世界域）"
 grep -q 'config_foreach _normalize_24g_radio wifi-device' files/etc/init.d/wifi-regdom \
   && grep -q 'wireless.$sec.channel=6' files/etc/init.d/wifi-regdom \
   && grep -q 'wireless.$sec.htmode=HT20' files/etc/init.d/wifi-regdom \
