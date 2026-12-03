@@ -1,0 +1,129 @@
+#!/bin/sh /etc/rc.common
+
+# PT1570-R10 factory 卷数据提取（纯 refactor 口径，2026-11-26 精简）。
+#
+# 2026-11-25 切上游 rtw89 mac80211 backport + AP 固件包后，WiFi 校准改为
+# DTS nvmem cell 直读 factory 卷（wifi_cal_radio0/1，偏移 0x2000/0x3000），
+# 旧 rtl_ax_ap 驱动要求的 flash-calibration.bin（284B）+ fallback 已不再被
+# 任何消费者读取，连同 tyfza1/ 下整套射频表/固件 bin 一并删除。
+# 本脚本现在只做仍被使用的三件事：
+#   1) PON factory（mode/serial/onu_mac）-> /var/run/tyfza1-factory/pon_factory
+#   2) 基础 MAC -> 写入 lan1..lan5（DTS nvmem 之外的运行时兜底）
+#   3) BOSA 光模块校准 + A2H 数据 -> /tmp/tyfza1-factory/rtl9617c/
+#
+# factory 卷布局（RTLFACT1 魔数，已真机验证）：
+#   0x1000  6 字节  基础 MAC（10:47:e7:8d:bc:fc）
+#   0x1010  6 字节  EPON MAC
+#   0x1020  16      PON serial
+#   0x1030  16      PON mode
+#   0x4000  1024    BOSA 光模块校准（整块写入，消费者自取）
+#   0x5000  520     PONA2H1（存在时）
+
+START=09
+
+factory_read() {
+	dd if="$factory_volume" bs=1 skip=$1 count=$2 2>/dev/null
+}
+
+factory_mac() {
+	factory_read $1 6 | hexdump -v -e '1/1 "%02x"'
+}
+
+factory_blob() {
+	local tmp
+	tmp=$(mktemp)
+	dd if="$factory_volume" of="$tmp" bs=1 skip=$1 count=$2 2>/dev/null
+	if [ -s "$tmp" ] && [ -n "$(tr -d '\377' < "$tmp")" ]; then
+		mkdir -p "${3%/*}"
+		chmod 0644 "$tmp"
+		mv "$tmp" "$3"
+	else
+		logger -t tyfza1-factory "$3 is empty, skipped"
+		rm -f "$tmp"
+		return 1
+	fi
+}
+
+start() {
+	local runtime=/tmp/tyfza1-factory
+	local runstate=/var/run/tyfza1-factory
+	local factory_volume=
+	local device base_mac epon_mac serial mode pon_factory
+
+	rm -rf "$runtime" "$runstate"
+	if [ ! -d /sys/class/ubi/ubi0 ]; then
+		for device in /sys/class/mtd/mtd*/name; do
+			[ "$(cat "$device")" = ubi_device ] || continue
+			ubiattach /dev/ubi_ctrl -m "${device##*mtd}"
+			break
+		done
+	fi
+	if [ ! -d /sys/class/ubi/ubi0 ]; then
+		logger -t tyfza1-factory "UBI device is not attached"
+		return 1
+	fi
+	for device in /sys/class/ubi/ubi0_*/name; do
+		[ "$(cat "$device")" = factory ] || continue
+		device=${device%/name}
+		factory_volume=/dev/${device##*/}
+		break
+	done
+	if [ ! -c "$factory_volume" ]; then
+		logger -t tyfza1-factory "factory volume is missing"
+		return 1
+	fi
+	if [ "$(factory_read 0 8)" != RTLFACT1 ]; then
+		logger -t tyfza1-factory "factory volume has a bad magic"
+		return 1
+	fi
+
+	mkdir -p "$runtime/rtl9617c"
+
+	base_mac=$(factory_mac $((0x1000)))
+	if [ "${#base_mac}" = 12 ] && [ "$base_mac" != ffffffffffff ]; then
+		printf '%s\n' "$base_mac" | sed 's/../&:/g; s/:$//' > "$runtime/lan_mac"
+	fi
+
+	# BOSA 光模块校准（PON 驱动仍读）；WiFi flash-calibration 已由 DTS
+	# nvmem cell 直读 factory 卷，不再生成。
+	factory_blob $((0x4000)) 1024 "$runtime/rtl9617c/bosa-calibration.bin"
+	if [ "$(factory_read $((0x5000)) 7)" = PONA2H1 ]; then
+		factory_read $((0x5000)) 520 > "$runtime/rtl9617c/a2h.bin"
+		chmod 0644 "$runtime/rtl9617c/a2h.bin"
+	fi
+
+	serial=$(factory_read $((0x1020)) 16 | tr -d '\000\377')
+	mode=$(factory_read $((0x1030)) 16 | tr -d '\000\377')
+	epon_mac=$(factory_mac $((0x1010)))
+	if [ "${#epon_mac}" != 12 ] || [ "$epon_mac" = ffffffffffff ]; then
+		epon_mac=
+	else
+		epon_mac=$(printf '%s\n' "$epon_mac" | sed 's/../&:/g; s/:$//')
+	fi
+
+	mkdir -p "$runstate"
+	chmod 0700 "$runstate"
+	if [ -n "$mode" ] || [ -n "$serial" ] || [ -n "$epon_mac" ]; then
+		pon_factory="$runstate/pon_factory"
+		echo "config pon 'pon'" > "$pon_factory"
+		[ -n "$mode" ] && \
+			echo "	option mode '$mode'" >> "$pon_factory"
+		[ -n "$serial" ] && \
+			echo "	option serial_number '$serial'" >> "$pon_factory"
+		[ -n "$epon_mac" ] && \
+			echo "	option onu_mac '$epon_mac'" >> "$pon_factory"
+		chmod 0600 "$pon_factory"
+	fi
+
+	if [ -f "$runtime/lan_mac" ]; then
+		read -r base_mac < "$runtime/lan_mac"
+		for device in /sys/class/net/lan[1-5]; do
+			[ -e "$device" ] || continue
+			# 接口已经 up（或已加入 br-lan）时改 MAC 会 EBUSY，属正常情况，
+			# 不能因此让 start() 返回非 0（rc=2 会被 procd 当成启动失败）。
+			ip link set dev "${device##*/}" address "$base_mac" 2>/dev/null || :
+		done
+	fi
+
+	return 0
+}

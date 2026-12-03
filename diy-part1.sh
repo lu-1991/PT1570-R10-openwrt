@@ -1,0 +1,84 @@
+#!/bin/bash
+# ================================================================
+# diy-part1.sh —— 源码树定制（feeds 安装之后、加载 .config 之前）
+# 运行目录：OpenWrt 源码根（$BUILD_ROOT/openwrt）
+#
+# diy-part1 = 往源码树里"注入"，diy-part2 = 对 .config "定型"。
+# ================================================================
+set -euo pipefail
+
+# 失败时给 GitHub 注解（run 页面顶部直接能看到是哪一行挂的），
+# 避免再出现"只有 exit code 1、日志里什么都没打"的静默失败。
+trap 'rc=$?; [ "$rc" -eq 0 ] || echo "::error::diy-part1 第 $LINENO 行失败 rc=$rc：$BASH_COMMAND" >&2' ERR
+
+ASSETS="${ASSETS:-$GITHUB_WORKSPACE}"
+WRT="${WRT:-$PWD}"
+BOARD="r10"          # R10-only，固定值
+DTS_STATUS="${DTS_STATUS:-verified}"
+
+echo "=========================================="
+echo "diy-part1: 注入 PT1570-R10 板级支持（纯 refactor / Taurus）"
+echo "  assets = $ASSETS"
+echo "  wrt    = $WRT"
+echo "=========================================="
+
+test -f "$WRT/package/base-files/files/bin/config_generate" \
+  || { echo "ERROR: $WRT 不是 OpenWrt 源码根" >&2; exit 1; }
+
+# ---- 1. 板级支持 ----
+PT1570_BOARD="$BOARD" ASSETS="$ASSETS" WRT="$WRT" DTS_STATUS="$DTS_STATUS" \
+  bash "$ASSETS/scripts/apply-board.sh"
+
+# ---- 2. 主题切换：拉库 ucode 版 design + 移除厂商 PON 包默认主题设置 ----
+ASSETS="$ASSETS" WRT="$WRT" bash "$ASSETS/scripts/overlay-theme.sh"
+
+# ---- 3. fitblk 上限修补（fit_do_upgrade / /dev/fit0 挂根必需）----
+ASSETS="$ASSETS" WRT="$WRT" bash "$ASSETS/scripts/patch-upstream.sh"
+
+# ---- 4. 插件 feed 自检（2026-11-29 新增）----
+# 6 个插件包都来自 feeds.conf.default 里上游给的
+#   src-git rtl9617c https://github.com/crysister/rtl9617c-packages.git
+# 每个包是一个 Git submodule。feeds 目录缓存恢复 + 浅克隆偶尔会缺文件，
+# 若等到几十分钟后编内核模块时才报 No such file，排查成本太高 —— 这里提前查。
+FEED="$WRT/feeds/rtl9617c"
+if [ ! -d "$FEED" ]; then
+  echo "ERROR: 未找到 $FEED（上游 feeds.conf.default 的 rtl9617c feed 没装上？）" >&2
+  exit 1
+fi
+feed_missing=0
+for p in rtl9617c-pon-control luci-app-rtl9617c-pon \
+         luci-app-rtl9617c-qos luci-app-rtl9617c-qos-v2 \
+         rtl9617c-pe-offload luci-app-rtl9617c-pe; do
+  if [ -f "$FEED/$p/Makefile" ]; then
+    echo "  OK   feeds/rtl9617c/$p"
+  else
+    echo "  MISS feeds/rtl9617c/$p/Makefile"
+    feed_missing=$((feed_missing+1))
+  fi
+done
+[ "$feed_missing" -eq 0 ] \
+  || { echo "ERROR: 插件 feed 缺 $feed_missing 个包（feeds 缓存或子模块损坏，重跑 feeds update）" >&2; exit 1; }
+
+# qos v2 的 kmod 需要主树提供的 fe-audit 头（31ddc4b9 起，默认 refactor 分支已含）。基线检查在
+# workflow 的 Clone 步骤；这里额外确认 feed 侧的 include 还在，避免"上游把
+# 这个 include 挪进 vendored include 目录"后我们还在查主树。
+if [ "${QOS_VARIANT:-v2}" = "v2" ]; then
+  grep -q 'linux/soc/realtek/rtl9617c-fe-audit.h' \
+       "$FEED/luci-app-rtl9617c-qos-v2/kmod/dpi_main.c" \
+    || echo "  note dpi_main.c 未引用 fe-audit 头（feed 版本变了？仍可编译，仅提示）"
+fi
+
+# 记录 feed 版本（含 6 个 submodule 各自的 commit）：Release/日志里能复盘
+# "这次固件用的是哪一版插件"。取不到不算失败（浅克隆可能没有 .git）。
+# 顺带把短 SHA 写进 $GITHUB_ENV，供 Release 说明引用。
+FEED_SHORT="unknown"
+if [ -d "$FEED/.git" ]; then
+  FEED_SHORT="$(git -C "$FEED" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+  echo "  feed commit: $FEED_SHORT"
+  git -C "$FEED" submodule status 2>/dev/null | sed 's/^/  submodule /' || true
+fi
+if [ -n "${GITHUB_ENV:-}" ]; then
+  echo "PLUGIN_FEED_HASH=${FEED_SHORT}" >> "$GITHUB_ENV"
+fi
+
+echo "🎉 diy-part1.sh 完成"
