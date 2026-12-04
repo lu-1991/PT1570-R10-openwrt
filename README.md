@@ -1,6 +1,6 @@
 # PT1570-openwrt
 
-友华 **PT1570** 系列（Realtek **RTL9617C**）的 OpenWrt FIT 固件云编译仓库，当前支持 **PT1570-R10** 与 **PT1570-H10-CU** 两个机型。
+友华 **PT1570** 系列（Realtek **RTL9617C**）的 OpenWrt FIT 固件云编译仓库，当前支持 **PT1570-R10-CU** 与 **PT1570-H10-CU** 两个机型。
 
 ---
 
@@ -24,19 +24,12 @@
 
 | `target_model` | 机型 | Release tag | 状态 |
 |---|---|---|---|
-| `youhua_pt1570_r10` | 友华 PT1570-R10 | `pt1570-r10` | 真机验证 |
-| `youhua_pt1570_h10_cu_rtw89_exp` | 友华 PT1570-H10-CU（rtw89 实验板） | `pt1570-r10`（共用） | 实验，未真机验证 |
-
-> H10-CU 板型来自 [xcc360/PT1570-R10-Actions](https://github.com/xcc360/PT1570-R10-Actions)
-> （`boards/pt1570-h10-cu`，实机跑通的 rtw89 实验配置）。本仓库 2026-12-04 引入，
-> 详见下文 [§ H10-CU 机型说明](#h10-cu-机型说明实验)。
+| `youhua_pt1570_r10_cu` | 友华 PT1570-R10_cu | `pt1570-R10-cu` | 真机验证 |
+| `youhua_pt1570_h10_cu` | 友华 PT1570-H10-CU | `pt1570-H10-cu` | 实验，未真机验证 |
 
 ---
 
-### H10-CU 机型说明（实验）
-
-在**不影响 R10** 的前提下新增：不选该机型时，所有注入与单 R10 机型完全一致；
-只有 `target_model = youhua_pt1570_h10_cu_rtw89_exp` 时才会追加 H10-CU 注入。
+### H10-CU 机型说明
 
 **硬件差异（vs R10）**
 
@@ -49,19 +42,8 @@
 
 **使用方法**
 
-1. GitHub Actions → `Build-PT1570-R10` → Run workflow → `target_model` 选 `youhua_pt1570_h10_cu_rtw89_exp`；
-2. Release tag 共用 `pt1570-r10`，产物文件名带 `PT1570-H10-CU` 后缀；
-3. 刷机后主机名/SSID 前缀为 `PT1570-H10-CU`（如 `PT1570-H10-CU-5G` / `PT1570-H10-CU-2.4G`）。
-
-**选中时追加的注入内容**（`diy-part1.sh` 在 R10 注入之后执行）
-
-| 注入项 | 内容 |
-|---|---|
-| 板级 DTS | `board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts`（xcc 板型，未采用其"固件编进内核" workaround，复用 R10 已验证的 mac80211.uc 路线） |
-| Device 定义 | `board/devices/pt1570-h10-cu.mk.inc`，profile `youhua_pt1570_h10_cu_rtw89_exp`，board_name `youhua,pt1570-h10-cu` |
-| sysupgrade 白名单 | 并入上游 board.d `pt1500-h10-2p5g` case |
-| board.d 注册 | `scripts/apply-h10cu-extras.sh` |
-| hostapd 默认值 | `DRIVER_11AC` / `DRIVER_11AX` 改为 y（5G HE80 需要） |
+1. GitHub Actions → `Build-PT1570-R10` → Run workflow → `target_model` 选 `youhua_pt1570_h10_cu`；
+2. 刷机后主机名/SSID 前缀为 `PT1570-H10-CU`（如 `PT1570-H10-CU-5G` / `PT1570-H10-CU-2.4G`）。
 
 ---
 
@@ -70,7 +52,7 @@
 | 项目 | 默认值 |
 |---|---|
 | 管理地址 | `192.168.1.1`（root 无密码，首登请自行设置） |
-| 主机名 | 跟随机型：R10 → `PT1570-R10`，H10-CU → `PT1570-H10-CU` |
+| 主机名 | 跟随机型：R10 → `PT1570-R10-CU`，H10-CU → `PT1570-H10-CU` |
 | 5G | SSID `<主机名>-5G`（R10 即 `PT1570-R10-5G`），**开放（无密码）** |
 | 2.4G | SSID `<主机名>-2.4G`（R10 即 `PT1570-R10-2.4G`），**开放（无密码）** |
 | 面板灯 | 跟随真实网口（EPHY0..3 → LAN4..LAN1） |
@@ -125,12 +107,10 @@
 | QoS 包 | 同 feed，`luci-app-rtl9617c-qos-v2` + `kmod-rtl9617c-dpi`（默认） / `luci-app-rtl9617c-qos`（可选） |
 | PE 卸载 | 同 feed，`rtl9617c-pe-offload` + `kmod-rtl9617c-pe` + `luci-app-rtl9617c-pe`（默认编） |
 | WiFi | 上游 mac80211 backport 补丁(100-103) + `kmod-rtw89-8852ce` / `kmod-rtw89-8192xbe` + `rtl*-ap-firmware` 包 |
-| R10 板级 | 本仓库 `board/dts/rtl9617c-pt1570-r10.dts`（基于 `rtk-taurus.dtsi` 重写） |
 
 ### 致谢
 
 - 源码基座：[`lyq1996/rtl9617c-openwrt`](https://github.com/lyq1996/rtl9617c-openwrt)
 - Workflow 结构参考：P3TERX `Actions-OpenWrt`
-- DTS 依据：PT1570-R10 真机 `/proc/device-tree` 全量导出（447 个属性）交叉核对
 
 许可证随上游：GPL-2.0。刷机有风险，请先确认自己有救砖手段（U-Boot Web Failsafe / 串口）。
