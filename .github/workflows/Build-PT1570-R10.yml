@@ -204,7 +204,9 @@ jobs:
             || { echo "::error::基线缺 cd75278（PCIe coherent ATU / irq-affinity）"; exit 1; }
           grep -q 'rtw8192xb_tssi_track' package/kernel/mac80211/patches/rtl/121-wifi-rtw89-add-8192xbe.patch \
             || { echo "::error::基线缺 b842507（8192XB 闭环射频校准 TSSI/DPK/TXGAPK）"; exit 1; }
-          grep -qF 'devm_kfree(rtwdev->dev, sband)' package/kernel/mac80211/patches/rtl/104-wifi-rtw89-ap-firmware-variant.patch \
+          # 2026-12-04 上游 force push 重组补丁：devm_kfree 段移入 102-regd-dt-freq-limits，
+          # ap-firmware-variant 编号 100 -> 104，add-8192xbe 编号 103 -> 121（内容不变）。
+          grep -qF 'devm_kfree(rtwdev->dev, sband)' package/kernel/mac80211/patches/rtl/102-wifi-rtw89-regd-dt-freq-limits.patch \
             || { echo "::error::基线缺 79b6a45（rmmod 时 kfree/devm mismatched 崩溃）"; exit 1; }
           grep -qF 'B_AX_WDE_EMPTY_QUE_CMAC0_MBH' package/kernel/mac80211/patches/rtl/104-wifi-rtw89-ap-firmware-variant.patch \
             && grep -qF 'beacon_int * 1100' package/kernel/mac80211/patches/rtl/104-wifi-rtw89-ap-firmware-variant.patch \
