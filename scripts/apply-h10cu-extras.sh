@@ -6,11 +6,12 @@
 # R10 构建完全不执行本脚本。
 #
 # 做三件事：
-#   1. board.d/02_network：把 h10-cu 追加为 pt1500 case 的并列 label（lan1-4 + pon0）。
+#   1. board.d/02_network：插入 H10-CU 独立 case 分支（lan1-4 + pon0 WAN）。
 #   2. board.d/01_leds：同上（WAN=LED_PPP_G、lan2/3/4=EPHY1/2/3）。
-#      H10-CU 的网口与 LED 布线与上游 youhua,pt1500-h10-2p5g 完全一致
-#      （1×2.5GE + 3×GE，2.5G 灯由 RTL8221B LED engine 驱动，WAN/千兆灯同组 GPIO），
-#      所以直接扩展 case label，不新增分支 —— 上游改 pt1500 分支时自动跟随。
+#      H10-CU 的网口与 LED 布线与上游 youhua,pt1500-h10-2p5g 同源（1×2.5GE
+#      + 3×GE，2.5G 灯由 RTL8221B LED engine 驱动），但 2026-12-04 起不再
+#      依赖上游 pt1500 case：配置写在本脚本的独立分支里，上游增删机型/
+#      改 label 顺序都不会让本仓库构建报错。
 #   3. hostapd 的 DRIVER_11AC_SUPPORT / DRIVER_11AX_SUPPORT 是无 prompt 的隐藏
 #      布尔（Kconfig default n），顶层 .config 写了也会被 make defconfig 丢弃
 #      -> wpad 拒绝 ieee80211ac/ax、he_* 选项，5G 只能 HT40（xcc run#18 实测）。
@@ -33,47 +34,37 @@ wrt = pathlib.Path(sys.argv[1])
 board = sys.argv[2]
 base = wrt / 'target/linux/rtl9617c/base-files/etc/board.d'
 
-# ---- 1/2. 02_network + 01_leds ----
-# 上游 2026-12-04 把 pt1500 case 拆成续行形态（新增 pt1500-h01-2p5g）：
-#   youhua,pt1500-h10-2p5g|\
-#   youhua,pt1500-h01-2p5g)
-# 旧的单行锚点 "pt1500-h10-2p5g)" 命中 0 次会直接挂。改为不依赖具体 label
-# 个数：定位以 pt1500-h10-2p5g 开头的 case label 组，找到该组最后一行
-# （以 ')' 结尾），把本板作为并列 label 追加到末尾。单行/续行两种形态通吃。
-def add_to_pt1500_case(path, desc):
+# ---- 1/2. 02_network + 01_leds：独立 case 分支（不碰上游任何机型 label）----
+# 2026-12-04 再重构：上游 pt1500 case 两次改形态导致锚点失效，已改为自包含
+# 独立分支，只依赖 shell 骨架 `case "$board" in`。配置内容写在下方，
+# 与 pt1500 / pt1500-h01 / tyfza1 等上游机型彻底解耦，上游怎么改都不影响。
+def add_standalone_case(path, label, body):
     p = path
     s = p.read_text(encoding='utf-8')
-    if board in s:
+    if any(ln.strip().startswith(label) for ln in s.split('\n')):
         print('  %s: already registered, skip' % p.name)
         return
     lines = s.split('\n')
-    start = None
-    for i, ln in enumerate(lines):
-        if ln.strip().startswith('youhua,pt1500-h10-2p5g'):
-            start = i
-            break
-    if start is None:
-        raise SystemExit('ERROR: %s 找不到 youhua,pt1500-h10-2p5g case（上游布局变了？）' % p.name)
-    end = None
-    for j in range(start, min(start + 8, len(lines))):
-        if lines[j].rstrip().endswith(')'):
-            end = j
-            break
-    if end is None:
-        raise SystemExit('ERROR: %s 的 pt1500 case label 组未找到结尾 ")"（上游布局变了？）' % p.name)
-    for k in range(start, end):
-        if not lines[k].rstrip().endswith(('|', '|\\')):
-            raise SystemExit('ERROR: %s 的 pt1500 case label 组第 %d 行不是续行（%r）'
-                             % (p.name, k + 1, lines[k]))
-    last = lines[end].rstrip()
-    if not last.endswith(')'):
-        raise SystemExit('ERROR: %s case 结尾行异常：%r' % (p.name, last))
-    lines[end] = last[:-1] + '|' + board + ')'
+    idx = [i for i, ln in enumerate(lines) if ln.strip() == 'case "$board" in']
+    if len(idx) != 1:
+        raise SystemExit(f'ERROR: {p.name} 的 case "$board" in 出现 {len(idx)} 次（应为 1）；上游布局大变？')
+    at = idx[0]
+    indent = lines[at][:len(lines[at]) - len(lines[at].lstrip())]
+    block = [indent + label + ')'] + [indent + '\t' + b for b in body] + [indent + '\t;;']
+    lines[at + 1: at + 1] = block
     p.write_text('\n'.join(lines), encoding='utf-8', newline='\n')
-    print('  %s: h10-cu 并入 pt1500 case（%s）' % (p.name, desc))
+    print('  %s: standalone case branch added' % p.name)
 
-add_to_pt1500_case(base / '02_network', 'lan1-4 + pon0 WAN')
-add_to_pt1500_case(base / '01_leds', 'WAN/lan2-4 灯绑定')
+add_standalone_case(base / '02_network', board, [
+    'ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "pon0"',
+])
+add_standalone_case(base / '01_leds', board, [
+    'ucidef_set_led_netdev "wan" "WAN" "LED_PPP_G" "pppoe-wan" "link"',
+    '# LAN1 (2.5G) LED is driven by RTL8221B LED engine; do not bind here',
+    'ucidef_set_led_netdev "lan2" "LAN2" "LED_EPHY1" "lan2"',
+    'ucidef_set_led_netdev "lan3" "LAN3" "LED_EPHY2" "lan3"',
+    'ucidef_set_led_netdev "lan4" "LAN4" "LED_EPHY3" "lan4"',
+])
 PY
 
 # ---- 3. hostapd DRIVER_11AC/11AX 默认值改 y（defconfig 才会保留 =y）----

@@ -101,22 +101,13 @@ else
   echo "Device/${PROFILE} already present, skip"
 fi
 
-# ---- 3. sysupgrade 白名单（check + upgrade 两处）----
-# refactor 的 platform.sh 用 case "$board" in ... 列出支持机型，两处 case
-# （platform_check_image / platform_do_upgrade）都要加入本机型。
-#
-# ⚠️ 2026-11-26 真机回归：之前把 R10 插在 `tianyi,tyfza1-2p5g)` 之后并写成
-#    `youhua,pt1570-r10 |`，shell 不把它当 case 分支，而是当成一个不存在的
-#    命令管道；R10 仍然落到 *) -> "Unsupported board"，Web 上传校验失败，
-#    -F/强制更新也会在 platform_do_upgrade 里再次落到 *) 而失败。
-#    正确做法是让新机型成为**最后一个带 ) 的分支**（前一行尾保留 `|\` 续行）。
-# 2026-12-04 支持 h10-cu：本脚本可能对同一棵源码树跑两次（R10 先注入），
-#    锚点接受两种形态：
-#      A. 原始上游：  \ttianyi,tyfza1-2p5g)\n            （R10 未注入）
-#      B. R10 已注入：\ttianyi,tyfza1-2p5g|\\\n\tyouhua,pt1570-r10)\n
-# 幂等跳过：本机型在白名单里即可（无论它是最后一个分支 `xxx)` 还是
-# 后面又追加过其他机型的续行 `xxx|\`——多机型注入时会出现后者）。
-if grep -qF "${BOARD_NAME})" "$PLATFORM" || grep -qF "${BOARD_NAME}|\\" "$PLATFORM"; then
+# ---- 3. sysupgrade 白名单（check + upgrade 两处，独立 case 分支）----
+# 2026-12-04 重构：不再碰上游任何机型 label（pt1500-h10 / pt1500-h01 /
+# tianyi-tyfza1 等）—— 上游一改 label 组就报"锚点命中 0 次"（已发生两次）。
+# 改为在两处 `case "$board" in` 之后插入本机型**独立的 case 分支**，自带完整
+# 动作（fit_check_image / fit_do_upgrade）。只依赖 shell 骨架 `case "$board" in`，
+# 上游增删机型、改 label 顺序都不影响。幂等：本机型分支已存在则跳过。
+if grep -qF "${BOARD_NAME})" "$PLATFORM"; then
   echo "platform.sh already lists $BOARD_NAME, skip"
 else
   python3 - "$PLATFORM" "$BOARD_NAME" <<'PY'
@@ -125,26 +116,33 @@ p = pathlib.Path(sys.argv[1])
 name = sys.argv[2]
 src = p.read_text(encoding='utf-8')
 
-# 自愈：若源码树曾被旧版脚本注入过错误分支，先删掉错误行。
-broken = f'\t{name} |\n'
-if broken in src:
-    src = src.replace(broken, '')
-    print('removed broken whitelist line (old injection syntax)')
+# 自愈：清掉历史脚本注入到上游 label 组里的伪分支 / 续行残留。
+for old in (f'\t{name} |\n', f'\t{name}|\\\n'):
+    while old in src:
+        src = src.replace(old, '', 1)
 
-anchor_plain = '\ttianyi,tyfza1-2p5g)\n'
-anchor_r10 = '\ttianyi,tyfza1-2p5g|\\\n\tyouhua,pt1570-r10)\n'
-n_plain = src.count(anchor_plain)
-n_r10 = src.count(anchor_r10)
-if n_plain == 2 and n_r10 == 0:
-    new = f'\ttianyi,tyfza1-2p5g|\\\n\t{name})\n'
-elif n_r10 == 2 and n_plain == 0:
-    new = f'\ttianyi,tyfza1-2p5g|\\\n\tyouhua,pt1570-r10|\\\n\t{name})\n'
-else:
-    raise SystemExit(f'ERROR: platform.sh 白名单锚点形态异常（plain={n_plain} r10={n_r10}，'
-                     '各应为 2/0 或 0/2）；上游布局变了？')
-src = src.replace(anchor_plain if n_plain == 2 else anchor_r10, new)
-p.write_text(src, encoding='utf-8')
-print(f'platform.sh whitelist extended with {name} (2 valid case branches)')
+lines = src.split('\n')
+idx = [i for i, ln in enumerate(lines) if ln.strip() == 'case "$board" in']
+if len(idx) != 2:
+    raise SystemExit(f'ERROR: platform.sh 的 case "$board" in 出现 {len(idx)} 次（应为 2：check + upgrade）；上游布局大变？')
+# 从每个 case 往下找该函数的动作行，决定独立分支里写什么：
+#   platform_check_image -> fit_check_image "$1" + return $?
+#   platform_do_upgrade  -> fit_do_upgrade "$1"
+for at in reversed(idx):
+    action = None
+    for ln in lines[at + 1: at + 12]:
+        if 'fit_do_upgrade "$1"' in ln:
+            action = ['fit_do_upgrade "$1"']
+            break
+        if 'fit_check_image "$1"' in ln:
+            action = ['fit_check_image "$1"', 'return $?']
+            break
+    if action is None:
+        raise SystemExit('ERROR: 无法确定 case 所属函数的升级动作（上游改版？）')
+    block = [f'\t{name})'] + [f'\t\t{a}' for a in action] + ['\t\t;;']
+    lines[at + 1: at + 1] = block
+p.write_text('\n'.join(lines), encoding='utf-8', newline='\n')
+print(f'platform.sh standalone case branch added for {name} (check + upgrade)')
 PY
 fi
 

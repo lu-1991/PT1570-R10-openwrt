@@ -39,13 +39,19 @@ done
 
 # ---------------------------------------------------------------
 sec "2. 换行符（CRLF 曾让 CI 秒挂）"
-python3 - <<'PY' && ok "所有文本文件均为 LF" || bad "存在 CRLF 文件"
-import pathlib, sys
-bad = [str(p) for p in pathlib.Path('.').rglob('*')
-       if p.is_file()
-       and '.git' not in p.parts          # .git 二进制对象天然含 \r，跳过
-       and p.suffix.lower() not in ('.bin', '.db', '.p7s')  # 二进制资产
-       and b'\r' in p.read_bytes()]
+python3 - <<'PY' && ok "所有受版本控制文本文件均为 LF" || bad "存在 CRLF 文件"
+import pathlib, subprocess, sys
+# 只扫 git 跟踪的文件：本地未跟踪的临时目录（上游源码包解压残留等）不该
+# 干扰自检；CI 里每次全新 clone，所有文件都是跟踪状态，覆盖面不变。
+tracked = subprocess.run(['git', 'ls-files', '-z'], capture_output=True).stdout
+paths = [p for p in tracked.split(b'\0') if p]
+bad = []
+for raw in paths:
+    p = pathlib.Path(raw.decode('utf-8', 'surrogateescape'))
+    if not p.is_file() or p.suffix.lower() in ('.bin', '.db', '.p7s'):
+        continue
+    if b'\r' in p.read_bytes():
+        bad.append(str(p))
 for b in bad[:5]: print("    CR:", b)
 sys.exit(1 if bad else 0)
 PY
@@ -569,11 +575,13 @@ sec "7d. 系统内升级（纯 refactor：platform.sh 已自带 fit_do_upgrade�
 grep -q 'fit_do_upgrade "$1"' scripts/apply-board.sh \
   && ok "apply-board.sh 仍断言 platform.sh 用 fit_do_upgrade" \
   || bad "apply-board.sh 缺 fit_do_upgrade 断言（系统内升级会失败）"
-grep -qF 'tianyi,tyfza1-2p5g|\\' scripts/apply-board.sh \
-  && grep -qF 'youhua,pt1570-r10)' scripts/apply-board.sh \
+grep -qF 'case "$board" in' scripts/apply-board.sh \
+  && grep -qF 'standalone case branch added' scripts/apply-board.sh \
+  && grep -qF 'f'"'"'\t{name})'"'"'' scripts/apply-board.sh \
+  && ! grep -qF 'anchor_plain = ' scripts/apply-board.sh \
   && ! grep -qF "out.append(f'{indent}{name} |" scripts/apply-board.sh \
-  && ok "apply-board.sh 注入合法 R10 case 分支（check + upgrade）" \
-  || bad "apply-board.sh 未注入合法 platform.sh 白名单（旧写法会生成伪 case 分支）"
+  && ok "apply-board.sh 用独立 case 分支注入白名单（不依赖上游机型 label）" \
+  || bad "apply-board.sh 白名单注入仍依赖上游机型锚点（上游一改就挂）"
 grep -q '4xGE, UBI' board/dts/rtl9617c-pt1570-r10.dts \
   && ok "概览标记 UBI（区别于旧固件 FIT ABI，看型号即知升级是否生效）" \
   || bad "DTS model 缺 UBI 概览标记"

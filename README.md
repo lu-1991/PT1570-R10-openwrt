@@ -38,7 +38,7 @@
 | 网口 | 4×GE（内部 GPHY） | 1×2.5GE（外置 RTL8221B，HisGMII）+ 3×GE |
 | 无线 | RTL8852CE 5G + RTL8192XBE 2.4G | RTL8852CE 5G + RTL8192XB 2.4G（双 rtw89 卡，均 RFE54） |
 | 校准 | DTS nvmem 直读 factory 卷 | 同 R10（factory nvmem 校准） |
-| 网口/LED 布线 | EPHY0..3 → LAN4..LAN1 | 并入上游 `pt1500-h10-2p5g` case（布线一致） |
+| 网口/LED 布线 | EPHY0..3 → LAN4..LAN1 | 本仓库独立 case 分支（与上游 `pt1500-h10-2p5g` 同源布线，但不依赖其标签） |
 
 **使用方法**
 
