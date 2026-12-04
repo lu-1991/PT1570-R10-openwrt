@@ -34,6 +34,13 @@ test -f "$WRT/package/base-files/files/bin/config_generate" \
 PT1570_BOARD="$BOARD" ASSETS="$ASSETS" WRT="$WRT" DTS_STATUS="$DTS_STATUS" \
   bash "$ASSETS/scripts/apply-board.sh"
 
+# ---- 1a. R10 board.d 独立注入（无条件，与 R10 基础注入同步）----
+# 2026-12-04：R10 的 02_network case 从 diy-part2.sh 迁移过来，改为独立 case
+# 分支，不再依赖上游默认分支锚点（上游一改模板就报"锚点命中 0 次"）。
+# 所有机型构建都会跑本步（R10 基础注入本就无条件），与原 diy-part2 行为等价；
+# 脚本幂等，H10-CU 构建里与 1b 的 H10 注入互不冲突。
+ASSETS="$ASSETS" WRT="$WRT" bash "$ASSETS/scripts/apply-r10-extras.sh"
+
 # ---- 1b. H10-CU 板级支持（仅在选中该机型时追加；R10 构建不执行）----
 # apply-board.sh 注入 DTS / Device / platform.sh 白名单（通用逻辑），
 # apply-h10cu-extras.sh 注入 board.d 注册与 hostapd DRIVER 默认值（板级专属）。

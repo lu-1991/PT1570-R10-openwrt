@@ -84,6 +84,7 @@
 │   └── devices/pt1570-h10-cu-2p5g.mk.inc # H10-CU 的 Device 定义片段
 ├── scripts/
 │   ├── apply-board.sh               # 注入 DTS + Device + sysupgrade 白名单（r10 / h10-cu-2p5g 通用）
+│   ├── apply-r10-extras.sh          # R10 专属：02_network 独立 case 注入（不依赖上游锚点，无条件跑）
 │   ├── apply-h10cu-extras.sh        # H10-CU 专属：board.d 注册 + hostapd DRIVER 默认值（仅选中时跑）
 │   ├── overlay-theme.sh             # 拉库 ucode 版 design + 清 argon 残留（适配外部 feed PON 包）
 │   ├── patch-upstream.sh            # 上游修补：fitblk 4MiB 上限 + NI EEE/LPI 关闭

@@ -21,7 +21,7 @@ sec "1. 项目结构完整性"
 WF=$(find .github/workflows -maxdepth 1 -name '*.yml' -o -maxdepth 1 -name '*.yaml' 2>/dev/null | head -1)
 for f in diy-part1.sh diy-part2.sh \
          configs/youhua_pt1570-r10.config \
-         scripts/apply-board.sh scripts/overlay-theme.sh \
+         scripts/apply-board.sh scripts/apply-r10-extras.sh scripts/overlay-theme.sh \
          scripts/patch-upstream.sh scripts/verify-fit-boot.py \
          board/dts/rtl9617c-pt1570-r10.dts board/devices/pt1570-r10.mk.inc \
          files/etc/uci-defaults/96-pt1570-r10-leds \
@@ -36,6 +36,19 @@ for f in diy-part1.sh diy-part2.sh \
   [ -f "$f" ] && ok "$f" || bad "缺 $f"
 done
 [ -n "$WF" ] && ok "workflow 文件: $WF" || bad "缺 .github/workflows/*.yml"
+
+# R10 的 02_network 必须走独立 case（不依赖上游默认分支锚点）—— 与 H10-CU
+# 同类隐患：上游改模板就报"锚点命中 0 次"。三者缺一都会在 CI 中途挂。
+bash -n scripts/apply-r10-extras.sh 2>/dev/null \
+  && ok "apply-r10-extras.sh 语法正确" || bad "apply-r10-extras.sh 语法错误"
+grep -q 'case "\$board" in' scripts/apply-r10-extras.sh \
+  && grep -q 'add_standalone_case' scripts/apply-r10-extras.sh \
+  && ! grep -q 'src.replace(needle' scripts/apply-r10-extras.sh \
+  && ok "apply-r10-extras.sh 用独立 case 锚点（不依赖上游默认分支）" \
+  || bad "apply-r10-extras.sh 仍依赖上游锚点（上游改模板会挂）"
+grep -q 'apply-r10-extras.sh' diy-part1.sh \
+  && ok "diy-part1.sh 已接入 apply-r10-extras.sh（无条件）" \
+  || bad "diy-part1.sh 未调用 apply-r10-extras.sh（R10 02_network 不会注入）"
 
 # ---------------------------------------------------------------
 sec "2. 换行符（CRLF 曾让 CI 秒挂）"
@@ -640,6 +653,11 @@ if [ -n "${WRT:-}" ] && [ -d "$WRT/target/linux/rtl9617c" ]; then
   grep -q "SUPPORTED_DEVICES += youhua,pt1570-r10" \
        "$WRT/target/linux/rtl9617c/image/Makefile" \
     && ok "image/Makefile 已注入机型" || bad "image/Makefile 未注入机型"
+  # R10 02_network 独立 case（2026-12-04 迁移，不再依赖上游默认分支锚点）
+  grep -qF 'youhua,pt1570-r10)' \
+       "$WRT/target/linux/rtl9617c/base-files/etc/board.d/02_network" \
+    && ok "02_network 已注入 R10 独立 case（LAN/WAN）" \
+    || bad "02_network 缺 R10 独立 case（首次启动无 br-lan，LAN 口全废）"
   # R10 两种合法形态都算（2026-12-04 起选 H10-CU 时 R10 后面会续行追加
   # h10-cu-2p5g 分支，R10 变成 `xxx|\` 续行而非最后一分支）：
   #   \txxx)     最后一个分支
