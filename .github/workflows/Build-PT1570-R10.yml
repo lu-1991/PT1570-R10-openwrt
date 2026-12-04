@@ -282,6 +282,7 @@ jobs:
           echo "cache cfg=$fp toolchain=$tcp source=$SOURCE_HASH week=$(date +%Y%W)"
 
       - name: Restore dl cache
+        id: dl_restore
         uses: actions/cache/restore@v4
         continue-on-error: true
         with:
@@ -485,7 +486,9 @@ jobs:
           df -hT /
 
       - name: Save dl cache
-        if: success()
+        # 与 toolchain/ccache/feeds 口径一致：cache 不可覆盖，同周已存过就别再存，
+        # 否则报 "Unable to reserve cache ... another job may be creating this cache"。
+        if: success() && steps.dl_restore.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         continue-on-error: true
         with:
