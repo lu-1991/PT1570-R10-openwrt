@@ -42,7 +42,7 @@
 
 **使用方法**
 
-1. GitHub Actions → `Build-PT1570-R10` → Run workflow → `target_model` 选 `youhua_pt1570_h10_cu`；
+1. GitHub Actions → `Build PT1570` → Run workflow → `target_model` 选 `youhua_pt1570_h10_cu`；
 2. 刷机后主机名/SSID 前缀为 `PT1570-H10-CU`（如 `PT1570-H10-CU-5G` / `PT1570-H10-CU-2.4G`）。
 
 ---
