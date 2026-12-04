@@ -33,35 +33,47 @@ wrt = pathlib.Path(sys.argv[1])
 board = sys.argv[2]
 base = wrt / 'target/linux/rtl9617c/base-files/etc/board.d'
 
-# ---- 1. 02_network（case 在函数内，分支带 tab 缩进）----
-p = base / '02_network'
-s = p.read_text(encoding='utf-8')
-if board not in s:
-    old = '\tyouhua,pt1500-h10-2p5g)\n'
-    new = f'\tyouhua,pt1500-h10-2p5g|{board})\n'
-    n = s.count(old)
-    if n != 1:
-        raise SystemExit(f'ERROR: 02_network pt1500 case 锚点命中 {n} 次（应为 1）；上游布局变了？')
-    s = s.replace(old, new)
-    p.write_text(s, encoding='utf-8', newline='\n')
-    print('  02_network: h10-cu 并入 pt1500 case（lan1-4 + pon0 WAN）')
-else:
-    print('  02_network: already registered, skip')
+# ---- 1/2. 02_network + 01_leds ----
+# 上游 2026-12-04 把 pt1500 case 拆成续行形态（新增 pt1500-h01-2p5g）：
+#   youhua,pt1500-h10-2p5g|\
+#   youhua,pt1500-h01-2p5g)
+# 旧的单行锚点 "pt1500-h10-2p5g)" 命中 0 次会直接挂。改为不依赖具体 label
+# 个数：定位以 pt1500-h10-2p5g 开头的 case label 组，找到该组最后一行
+# （以 ')' 结尾），把本板作为并列 label 追加到末尾。单行/续行两种形态通吃。
+def add_to_pt1500_case(path, desc):
+    p = path
+    s = p.read_text(encoding='utf-8')
+    if board in s:
+        print('  %s: already registered, skip' % p.name)
+        return
+    lines = s.split('\n')
+    start = None
+    for i, ln in enumerate(lines):
+        if ln.strip().startswith('youhua,pt1500-h10-2p5g'):
+            start = i
+            break
+    if start is None:
+        raise SystemExit('ERROR: %s 找不到 youhua,pt1500-h10-2p5g case（上游布局变了？）' % p.name)
+    end = None
+    for j in range(start, min(start + 8, len(lines))):
+        if lines[j].rstrip().endswith(')'):
+            end = j
+            break
+    if end is None:
+        raise SystemExit('ERROR: %s 的 pt1500 case label 组未找到结尾 ")"（上游布局变了？）' % p.name)
+    for k in range(start, end):
+        if not lines[k].rstrip().endswith(('|', '|\\')):
+            raise SystemExit('ERROR: %s 的 pt1500 case label 组第 %d 行不是续行（%r）'
+                             % (p.name, k + 1, lines[k]))
+    last = lines[end].rstrip()
+    if not last.endswith(')'):
+        raise SystemExit('ERROR: %s case 结尾行异常：%r' % (p.name, last))
+    lines[end] = last[:-1] + '|' + board + ')'
+    p.write_text('\n'.join(lines), encoding='utf-8', newline='\n')
+    print('  %s: h10-cu 并入 pt1500 case（%s）' % (p.name, desc))
 
-# ---- 2. 01_leds（case label 顶格，无 tab 前缀）----
-p = base / '01_leds'
-s = p.read_text(encoding='utf-8')
-if board not in s:
-    old = 'youhua,pt1500-h10-2p5g)\n'
-    new = f'youhua,pt1500-h10-2p5g|{board})\n'
-    n = s.count(old)
-    if n != 1:
-        raise SystemExit(f'ERROR: 01_leds pt1500 case 锚点命中 {n} 次（应为 1）；上游布局变了？')
-    s = s.replace(old, new)
-    p.write_text(s, encoding='utf-8', newline='\n')
-    print('  01_leds: h10-cu 并入 pt1500 case（WAN/lan2-4 灯绑定）')
-else:
-    print('  01_leds: already registered, skip')
+add_to_pt1500_case(base / '02_network', 'lan1-4 + pon0 WAN')
+add_to_pt1500_case(base / '01_leds', 'WAN/lan2-4 灯绑定')
 PY
 
 # ---- 3. hostapd DRIVER_11AC/11AX 默认值改 y（defconfig 才会保留 =y）----
