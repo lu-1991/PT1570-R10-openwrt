@@ -1,6 +1,6 @@
-# PT1570-R10-CI
+# PT1570-openwrt
 
-友华 **PT1570-R10**（Realtek **RTL9617C**）的 OpenWrt FIT 固件云编译仓库。
+友华 **PT1570** 系列（Realtek **RTL9617C**）的 OpenWrt FIT 固件云编译仓库，当前支持 **PT1570-R10** 与 **PT1570-H10-CU** 两个机型。
 
 ---
 
@@ -24,14 +24,44 @@
 
 | `target_model` | 机型 | Release tag | 状态 |
 |---|---|---|---|
-| `youhua_pt1570_r10` | 友华 PT1570-R10 | `pt1570-r10` |
-| `youhua_pt1570_h10_cu_rtw89_exp` | 友华 PT1570-H10-CU（rtw89 实验板） | `pt1570-r10`（共用） |
+| `youhua_pt1570_r10` | 友华 PT1570-R10 | `pt1570-r10` | 真机验证 |
+| `youhua_pt1570_h10_cu_rtw89_exp` | 友华 PT1570-H10-CU（rtw89 实验板） | `pt1570-r10`（共用） | 实验，未真机验证 |
 
 > H10-CU 板型来自 [xcc360/PT1570-R10-Actions](https://github.com/xcc360/PT1570-R10-Actions)
-> （`boards/pt1570-h10-cu`，实机跑通的 rtw89 实验配置）：1×2.5GE（外置 RTL8221B HisGMII）
-> + 3×GE，双 rtw89 卡（8852CE 5G + 8192XB 2.4G，均 RFE54）。本仓库 2026-12-04 引入，
-> 未真机验证；选中该机型时 diy-part1 会在 R10 注入之后追加 H10-CU 的
-> DTS / Device / sysupgrade 白名单 / board.d / hostapd DRIVER 默认值注入。
+> （`boards/pt1570-h10-cu`，实机跑通的 rtw89 实验配置）。本仓库 2026-12-04 引入，
+> 详见下文 [§ H10-CU 机型说明](#h10-cu-机型说明实验)。
+
+---
+
+### H10-CU 机型说明（实验）
+
+在**不影响 R10** 的前提下新增：不选该机型时，所有注入与单 R10 机型完全一致；
+只有 `target_model = youhua_pt1570_h10_cu_rtw89_exp` 时才会追加 H10-CU 注入。
+
+**硬件差异（vs R10）**
+
+| 项目 | PT1570-R10 | PT1570-H10-CU |
+|---|---|---|
+| 网口 | 4×GE（内部 GPHY） | 1×2.5GE（外置 RTL8221B，HisGMII）+ 3×GE |
+| 无线 | RTL8852CE 5G + RTL8192XBE 2.4G | RTL8852CE 5G + RTL8192XB 2.4G（双 rtw89 卡，均 RFE54） |
+| 校准 | DTS nvmem 直读 factory 卷 | 同 R10（factory nvmem 校准） |
+| 网口/LED 布线 | EPHY0..3 → LAN4..LAN1 | 并入上游 `pt1500-h10-2p5g` case（布线一致） |
+
+**使用方法**
+
+1. GitHub Actions → `Build-PT1570-R10` → Run workflow → `target_model` 选 `youhua_pt1570_h10_cu_rtw89_exp`；
+2. Release tag 共用 `pt1570-r10`，产物文件名带 `PT1570-H10-CU` 后缀；
+3. 刷机后主机名/SSID 前缀为 `PT1570-H10-CU`（如 `PT1570-H10-CU-5G` / `PT1570-H10-CU-2.4G`）。
+
+**选中时追加的注入内容**（`diy-part1.sh` 在 R10 注入之后执行）
+
+| 注入项 | 内容 |
+|---|---|
+| 板级 DTS | `board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts`（xcc 板型，未采用其"固件编进内核" workaround，复用 R10 已验证的 mac80211.uc 路线） |
+| Device 定义 | `board/devices/pt1570-h10-cu.mk.inc`，profile `youhua_pt1570_h10_cu_rtw89_exp`，board_name `youhua,pt1570-h10-cu` |
+| sysupgrade 白名单 | 并入上游 board.d `pt1500-h10-2p5g` case |
+| board.d 注册 | `scripts/apply-h10cu-extras.sh` |
+| hostapd 默认值 | `DRIVER_11AC` / `DRIVER_11AX` 改为 y（5G HE80 需要） |
 
 ---
 
@@ -40,9 +70,9 @@
 | 项目 | 默认值 |
 |---|---|
 | 管理地址 | `192.168.1.1`（root 无密码，首登请自行设置） |
-| 主机名 | 跟随机型，如 `PT1570-R10` |
-| 5G | SSID `PT1570-R10-5G`，**开放（无密码）** |
-| 2.4G | SSID `PT1570-R10-2.4G`，**开放（无密码）** |
+| 主机名 | 跟随机型：R10 → `PT1570-R10`，H10-CU → `PT1570-H10-CU` |
+| 5G | SSID `<主机名>-5G`（R10 即 `PT1570-R10-5G`），**开放（无密码）** |
+| 2.4G | SSID `<主机名>-2.4G`（R10 即 `PT1570-R10-2.4G`），**开放（无密码）** |
 | 面板灯 | 跟随真实网口（EPHY0..3 → LAN4..LAN1） |
 
 ---
