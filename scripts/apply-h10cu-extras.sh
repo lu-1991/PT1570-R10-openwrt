@@ -1,8 +1,8 @@
 #!/bin/bash
-# H10-CU（youhua,pt1570-h10-cu-rtw89-exp）板级附加注入。幂等。
+# H10-CU（youhua,pt1570-h10-cu-2p5g）板级附加注入。幂等。
 #
-# 由 diy-part1.sh 在 TARGET_MODEL=youhua_pt1570_h10_cu 时调用，
-# 跟在 apply-board.sh h10-cu（DTS / Device / platform.sh 白名单）之后执行。
+# 由 diy-part1.sh 在 TARGET_MODEL=youhua_pt1570_h10_cu_2p5g 时调用，
+# 跟在 apply-board.sh h10-cu-2p5g（DTS / Device / platform.sh 白名单）之后执行。
 # R10 构建完全不执行本脚本。
 #
 # 做三件事：
@@ -15,12 +15,12 @@
 #   3. hostapd 的 DRIVER_11AC_SUPPORT / DRIVER_11AX_SUPPORT 是无 prompt 的隐藏
 #      布尔（Kconfig default n），顶层 .config 写了也会被 make defconfig 丢弃
 #      -> wpad 拒绝 ieee80211ac/ax、he_* 选项，5G 只能 HT40（xcc run#18 实测）。
-#      改 Kconfig 默认值让 defconfig 保留 =y。只影响本次（h10-cu）构建的源码树，
+#      改 Kconfig 默认值让 defconfig 保留 =y。只影响本次（h10-cu-2p5g）构建的源码树，
 #      R10 构建不受影响。
 
 set -euo pipefail
 
-BOARD="youhua,pt1570-h10-cu-rtw89-exp"
+BOARD="youhua,pt1570-h10-cu-2p5g"
 ASSETS="${ASSETS:-$(cd "$(dirname "$0")/.." && pwd)}"
 WRT="${WRT:-$ASSETS/wrt}"
 

@@ -8,8 +8,8 @@
 #include <dt-bindings/leds/common.h>
 
 / {
-	model = "Youhua PT1570-H10-CU (rtw89-exp)";
-	compatible = "youhua,pt1570-h10-cu-rtw89-exp", "youhua,pt1570-h10-cu", "realtek,rtl9617c";
+	model = "Youhua PT1570-H10-CU 2.5G";
+	compatible = "youhua,pt1570-h10-cu-2p5g", "realtek,rtl9617c";
 
 	aliases {
 		serial0 = &uart0;
@@ -258,7 +258,9 @@
 	wifi2g: wifi@0,0 {
 		compatible = "pci10ec,0192";
 		reg = <0x0000 0 0 0 0>;
-		realtek,rfe-type = <54>;
+		/* 真机 ITB（youhua,pt1570-h10-cu-2p5g）实测值：2.4G 用 RFE50(iFEM)，
+		 * 与 5G 的 RFE54(eFEM) 不同；两频各自绑定 factory 校准 cell。 */
+		realtek,rfe-type = <50>;
 		nvmem-cells = <&wifi_cal_radio1>;
 		nvmem-cell-names = "wifi-calibration";
 	};

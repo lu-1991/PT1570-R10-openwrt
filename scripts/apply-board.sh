@@ -1,16 +1,16 @@
 #!/bin/bash
 # 把「机型支持」注入纯 refactor (Taurus) 源码树。幂等。
 #
-#   env PT1570_BOARD = r10 | h10-cu
+#   env PT1570_BOARD = r10 | h10-cu-2p5g
 #                      r10    = PT1570-R10-CU（默认，真机验证目标）
-#                      h10-cu = PT1570-H10-CU rtw89 实验板（xcc 板型，
+#                      h10-cu-2p5g = PT1570-H10-CU rtw89 实验板（xcc 板型，
 #                               需配合 scripts/apply-h10cu-extras.sh 完成
 #                               board.d / hostapd 附加注入，见 diy-part1.sh）
 #   env ASSETS       = 本资产目录（含 board/ scripts/）
 #   env WRT          = 源码树路径
 #   env DTS_STATUS   = experimental | verified
 #
-# 2026-12-04 支持 h10-cu：同一套注入逻辑（DTS / Device / 白名单）对两块板
+# 2026-12-04 支持 h10-cu-2p5g：同一套注入逻辑（DTS / Device / 白名单）对两块板
 # 通用，DTS 均基于 rtk-taurus.dtsi、Device 定义均插在 BuildImage 之前、
 # platform.sh 白名单都是同一锚点追加合法 case 分支。
 #
@@ -40,10 +40,10 @@ case "$BOARD" in
   r10)    PROFILE="youhua_pt1570_r10_cu"
           DTS="rtl9617c-pt1570-r10"
           BOARD_NAME="youhua,pt1570-r10" ;;
-  h10-cu) PROFILE="youhua_pt1570_h10_cu"
-          DTS="rtl9617c-pt1570-h10-cu-rtw89"
-          BOARD_NAME="youhua,pt1570-h10-cu-rtw89-exp" ;;
-  *) echo "ERROR: PT1570_BOARD must be r10 or h10-cu" >&2; exit 1 ;;
+  h10-cu-2p5g) PROFILE="youhua_pt1570_h10_cu_2p5g"
+          DTS="rtl9617c-pt1570-h10-cu-2p5g"
+          BOARD_NAME="youhua,pt1570-h10-cu-2p5g" ;;
+  *) echo "ERROR: PT1570_BOARD must be r10 or h10-cu-2p5g" >&2; exit 1 ;;
 esac
 
 INC="$ASSETS/board/devices/pt1570-${BOARD}.mk.inc"

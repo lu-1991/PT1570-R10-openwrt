@@ -15,7 +15,7 @@ on:
         default: 'refactor'
         type: string
       target_model:
-        description: '选择要编译的机型（只产出所选机型的固件）。youhua_pt1570_r10_cu=友华 PT1570-R10-CU(默认/真机验证目标)；tianyi_tyfza1_2p5g / youhua_pt1500_h10_2p5g=上游机型(未真机验证)；youhua_pt1570_h10_cu=友华 PT1570-H10-CU(xcc 板型，2026-12-04 新增，未真机验证)'
+        description: '选择要编译的机型（只产出所选机型的固件）。youhua_pt1570_r10_cu=友华 PT1570-R10-CU(默认/真机验证目标)；tianyi_tyfza1_2p5g / youhua_pt1500_h10_2p5g=上游机型(未真机验证)；youhua_pt1570_h10_cu_2p5g=友华 PT1570-H10-CU(xcc 板型，2026-12-04 新增，未真机验证)'
         required: false
         default: 'youhua_pt1570_r10_cu'
         type: choice
@@ -23,7 +23,7 @@ on:
           - youhua_pt1570_r10_cu
           - tianyi_tyfza1_2p5g
           - youhua_pt1500_h10_2p5g
-          - youhua_pt1570_h10_cu
+          - youhua_pt1570_h10_cu_2p5g
       qos_variant:
         description: 'RTL9617C QoS 插件（v1 / v2 在 feed 里声明 CONFLICTS，只能装一个）。v2=Smart Hardware SQM v2 + kmod-rtl9617c-dpi（需源码含 L3FE POL2 audit 头，默认 refactor 分支已包含）；v1=Host Policing/L2TE 老版 UI；none=不编'
         required: false
@@ -677,7 +677,7 @@ jobs:
             [ -f "$f" ] || continue
             case "$f" in
               *"${TARGET_MODEL}"*) continue ;;
-              *youhua_pt1570_r10_cu*|*tianyi_tyfza1_2p5g*|*youhua_pt1500_h10_2p5g*|*youhua_pt1570_h10_cu*)
+              *youhua_pt1570_r10_cu*|*tianyi_tyfza1_2p5g*|*youhua_pt1500_h10_2p5g*|*youhua_pt1570_h10_cu_2p5g*)
                 echo "drop 非所选机型($TARGET_MODEL)产物: $f"; rm -f -- "$f" ;;
             esac
           done
@@ -753,7 +753,7 @@ jobs:
           fi
           # 按机型固定 tag（滚动覆盖，各机型各一个 tag 互不覆盖）：去掉厂商前缀、下划线转连字符
           # youhua_pt1570_r10_cu -> pt1570-r10-cu | tianyi_tyfza1_2p5g -> tyfza1-2p5g
-          # youhua_pt1500_h10_2p5g -> pt1500-h10-2p5g | youhua_pt1570_h10_cu -> pt1570-h10-cu
+          # youhua_pt1500_h10_2p5g -> pt1500-h10-2p5g | youhua_pt1570_h10_cu_2p5g -> pt1570-h10-cu-2p5g
           RELEASE_TAG="${TARGET_MODEL#*_}"
           RELEASE_TAG="${RELEASE_TAG//_/-}"
           {

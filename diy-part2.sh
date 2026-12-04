@@ -18,9 +18,9 @@ ASSETS="${ASSETS:-$GITHUB_WORKSPACE}"
 # 只编所选机型；其余机型在下面第 5 节统一关闭。
 # 2026-11-25 纯 refactor：上游 refactor 线只剩两个机型（pt1500-h10-2p5g /
 # tianyi-tyfza1-2p5g），4GE 板定义已被删除；加上我们注入的 R10 共三个。
-# 2026-12-04 新增第 4 个：youhua_pt1570_h10_cu（友华 PT1570-H10-CU，xcc 板型，
+# 2026-12-04 新增第 4 个：youhua_pt1570_h10_cu_2p5g（友华 PT1570-H10-CU，xcc 板型，
 # 本仓库未真机验证；板级注入见 diy-part1.sh 1b 节）。
-ALL_DEVICES="youhua_pt1570_r10_cu tianyi_tyfza1_2p5g youhua_pt1500_h10_2p5g youhua_pt1570_h10_cu"
+ALL_DEVICES="youhua_pt1570_r10_cu tianyi_tyfza1_2p5g youhua_pt1500_h10_2p5g youhua_pt1570_h10_cu_2p5g"
 PROFILE="${TARGET_MODEL:-youhua_pt1570_r10_cu}"
 case " $ALL_DEVICES " in
   *" $PROFILE "*) ;;
@@ -31,7 +31,7 @@ case "$PROFILE" in
   youhua_pt1570_r10_cu)   MODEL_LABEL="PT1570-R10-CU" ;;
   tianyi_tyfza1_2p5g)     MODEL_LABEL="TYFZA1-2.5G" ;;
   youhua_pt1500_h10_2p5g) MODEL_LABEL="PT1500-H10" ;;
-  youhua_pt1570_h10_cu)   MODEL_LABEL="PT1570-H10-CU" ;;
+  youhua_pt1570_h10_cu_2p5g)   MODEL_LABEL="PT1570-H10-CU" ;;
 esac
 WRT_IP="${WRT_IP:-192.168.1.1}"
 WRT_NAME="${WRT_NAME:-$MODEL_LABEL}"
@@ -456,7 +456,7 @@ echo "  OK   UIMAGE_FIT_BLK + MTD_ROOTFS_ROOT_DEV"
 grep -q "SUPPORTED_DEVICES += youhua,pt1570-r10" target/linux/rtl9617c/image/Makefile \
   || fail "image/Makefile 缺少 SUPPORTED_DEVICES"
 # R10 两种合法形态都算（2026-12-04 起选 H10-CU 时 R10 后面会续行追加
-# h10-cu 分支，R10 变成 `xxx|\` 续行而非最后一分支，与 preflight 第 8 节同一口径）：
+# h10-cu-2p5g 分支，R10 变成 `xxx|\` 续行而非最后一分支，与 preflight 第 8 节同一口径）：
 #   \txxx)     最后一个分支
 #   \txxx|\    续行
 PLAT=target/linux/rtl9617c/base-files/lib/upgrade/platform.sh

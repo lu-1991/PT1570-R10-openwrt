@@ -37,9 +37,9 @@ PT1570_BOARD="$BOARD" ASSETS="$ASSETS" WRT="$WRT" DTS_STATUS="$DTS_STATUS" \
 # ---- 1b. H10-CU 板级支持（仅在选中该机型时追加；R10 构建不执行）----
 # apply-board.sh 注入 DTS / Device / platform.sh 白名单（通用逻辑），
 # apply-h10cu-extras.sh 注入 board.d 注册与 hostapd DRIVER 默认值（板级专属）。
-if [ "$TARGET_MODEL" = "youhua_pt1570_h10_cu" ]; then
+if [ "$TARGET_MODEL" = "youhua_pt1570_h10_cu_2p5g" ]; then
   echo "---- 1b. H10-CU 附加板级支持 ----"
-  PT1570_BOARD="h10-cu" ASSETS="$ASSETS" WRT="$WRT" DTS_STATUS="$DTS_STATUS" \
+  PT1570_BOARD="h10-cu-2p5g" ASSETS="$ASSETS" WRT="$WRT" DTS_STATUS="$DTS_STATUS" \
     bash "$ASSETS/scripts/apply-board.sh"
   ASSETS="$ASSETS" WRT="$WRT" bash "$ASSETS/scripts/apply-h10cu-extras.sh"
 fi

@@ -641,7 +641,7 @@ if [ -n "${WRT:-}" ] && [ -d "$WRT/target/linux/rtl9617c" ]; then
        "$WRT/target/linux/rtl9617c/image/Makefile" \
     && ok "image/Makefile 已注入机型" || bad "image/Makefile 未注入机型"
   # R10 两种合法形态都算（2026-12-04 起选 H10-CU 时 R10 后面会续行追加
-  # h10-cu 分支，R10 变成 `xxx|\` 续行而非最后一分支）：
+  # h10-cu-2p5g 分支，R10 变成 `xxx|\` 续行而非最后一分支）：
   #   \txxx)     最后一个分支
   #   \txxx|\    续行
   n_wrt_board=$(( $(grep -cF 'youhua,pt1570-r10)' \
@@ -710,22 +710,23 @@ grep -q 'patches-15.x' scripts/patch-upstream.sh \
   || bad "patch-upstream.sh 缺 GCC testsuite 段剔除（工具链会再次在 prepare 阶段挂）"
 
 # ---------------------------------------------------------------
-sec "9. H10-CU 注入校验（仅在 TARGET_MODEL=youhua_pt1570_h10_cu 时执行）"
+sec "9. H10-CU 注入校验（仅在 TARGET_MODEL=youhua_pt1570_h10_cu_2p5g 时执行）"
 # 资产层断言（无条件）：脚本/资产在仓库里就必须完整，缺了在 diy-part1 才炸太晚。
-grep -q 'youhua,pt1570-h10-cu-rtw89-exp' board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts \
-  && grep -q 'realtek,rfe-type = <54>' board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts \
-  && grep -q 'realtek,ap-firmware' board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts \
-  && ok "H10-CU DTS 资产在位（compatible / RFE54 / 5G ap-firmware）" \
-  || bad "H10-CU DTS 资产缺失或特征不全"
+grep -q 'youhua,pt1570-h10-cu-2p5g' board/dts/rtl9617c-pt1570-h10-cu-2p5g.dts \
+  && grep -q 'realtek,rfe-type = <54>' board/dts/rtl9617c-pt1570-h10-cu-2p5g.dts \
+  && grep -q 'realtek,rfe-type = <50>' board/dts/rtl9617c-pt1570-h10-cu-2p5g.dts \
+  && grep -q 'realtek,ap-firmware' board/dts/rtl9617c-pt1570-h10-cu-2p5g.dts \
+  && ok "H10-CU DTS 资产在位（compatible / 5G RFE54 + 2.4G RFE50 / ap-firmware，对齐真机 ITB）" \
+  || bad "H10-CU DTS 资产缺失或特征不全（真机 ITB：5G rfe54 / 2.4G rfe50）"
 # FIT 自洽启动三要素（verify-fit-boot.py 同口径）：xcc 原 DTS 缺前两项，
 # 2026-12-04 CI 在产物校验阶段挂 "bootargs 里没有 root=/dev/fit0"。
-grep -q 'u-boot,version = "2025.01"' board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts \
-  && grep -q 'root=/dev/fit0 rootwait' board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts \
-  && grep -q 'rootdisk = <&ubi_rootdisk>' board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts \
+grep -q 'u-boot,version = "2025.01"' board/dts/rtl9617c-pt1570-h10-cu-2p5g.dts \
+  && grep -q 'root=/dev/fit0 rootwait' board/dts/rtl9617c-pt1570-h10-cu-2p5g.dts \
+  && grep -q 'rootdisk = <&ubi_rootdisk>' board/dts/rtl9617c-pt1570-h10-cu-2p5g.dts \
   && ok "H10-CU DTS 含 FIT 自洽启动三要素（u-boot,version / root=/dev/fit0+rootwait / rootdisk）" \
   || bad "H10-CU DTS 缺 FIT 自洽启动要素（产物校验会挂，刷机后挂根失败）"
-grep -q 'define Device/youhua_pt1570_h10_cu' board/devices/pt1570-h10-cu.mk.inc \
-  && grep -q 'TARGET_DEVICES += youhua_pt1570_h10_cu' board/devices/pt1570-h10-cu.mk.inc \
+grep -q 'define Device/youhua_pt1570_h10_cu_2p5g' board/devices/pt1570-h10-cu-2p5g.mk.inc \
+  && grep -q 'TARGET_DEVICES += youhua_pt1570_h10_cu_2p5g' board/devices/pt1570-h10-cu-2p5g.mk.inc \
   && ok "H10-CU Device 定义资产在位" \
   || bad "H10-CU Device 定义资产缺失"
 test -f scripts/apply-h10cu-extras.sh \
@@ -739,9 +740,9 @@ grep -q 'youhua,pt1570-r10" ] || exit 0' files/etc/uci-defaults/92-pt1570-r10-wi
   || bad "92-wifi-default 缺 board_name 守卫（会给其他机型写 R10 SSID）"
 
 # 源码树层断言：只对选了 H10-CU 的构建执行（R10 构建跳过）。
-if [ "${TARGET_MODEL:-}" = "youhua_pt1570_h10_cu" ]; then
+if [ "${TARGET_MODEL:-}" = "youhua_pt1570_h10_cu_2p5g" ]; then
   if [ -n "${WRT:-}" ] && [ -d "$WRT/target/linux/rtl9617c" ]; then
-    H10DTS="$WRT/target/linux/rtl9617c/dts/rtl9617c-pt1570-h10-cu-rtw89.dts"
+    H10DTS="$WRT/target/linux/rtl9617c/dts/rtl9617c-pt1570-h10-cu-2p5g.dts"
     [ -f "$H10DTS" ] \
       && ok "源码树已注入 H10-CU DTS" \
       || bad "源码树缺 H10-CU DTS（diy-part1 注入失败？）"
@@ -749,16 +750,16 @@ if [ "${TARGET_MODEL:-}" = "youhua_pt1570_h10_cu" ]; then
       && grep -q 'u-boot,version' "$H10DTS" \
       && ok "源码树 H10-CU DTS 含 FIT 自洽 bootargs" \
       || bad "源码树 H10-CU DTS bootargs 不完整（产物校验会挂）"
-    grep -q 'define Device/youhua_pt1570_h10_cu' "$WRT/target/linux/rtl9617c/image/Makefile" \
+    grep -q 'define Device/youhua_pt1570_h10_cu_2p5g' "$WRT/target/linux/rtl9617c/image/Makefile" \
       && ok "源码树已注入 H10-CU Device 定义" \
       || bad "源码树缺 H10-CU Device 定义"
-    n_h10=$(grep -cE "^[[:space:]]*youhua,pt1570-h10-cu-rtw89-exp\)$" \
+    n_h10=$(grep -cE "^[[:space:]]*youhua,pt1570-h10-cu-2p5g\)$" \
               "$WRT/target/linux/rtl9617c/base-files/lib/upgrade/platform.sh" || true)
     [ "$n_h10" -eq 2 ] \
       && ok "platform.sh 白名单含 H10-CU（check + upgrade 两处）" \
       || bad "platform.sh 白名单 H10-CU 分支 $n_h10 处（应为 2）"
-    grep -q 'youhua,pt1570-h10-cu-rtw89-exp' "$WRT/target/linux/rtl9617c/base-files/etc/board.d/02_network" \
-      && grep -q 'youhua,pt1570-h10-cu-rtw89-exp' "$WRT/target/linux/rtl9617c/base-files/etc/board.d/01_leds" \
+    grep -q 'youhua,pt1570-h10-cu-2p5g' "$WRT/target/linux/rtl9617c/base-files/etc/board.d/02_network" \
+      && grep -q 'youhua,pt1570-h10-cu-2p5g' "$WRT/target/linux/rtl9617c/base-files/etc/board.d/01_leds" \
       && ok "board.d 已注册 H10-CU（02_network + 01_leds）" \
       || bad "board.d 未注册 H10-CU"
     grep -q 'config DRIVER_11AX_SUPPORT

@@ -25,7 +25,7 @@
 | `target_model` | 机型 | Release tag | 状态 |
 |---|---|---|---|
 | `youhua_pt1570_r10_cu` | 友华 PT1570-R10-CU | `pt1570-r10-cu` | 真机验证 |
-| `youhua_pt1570_h10_cu` | 友华 PT1570-H10-CU | `pt1570-h10-cu` | 实验，未真机验证 |
+| `youhua_pt1570_h10_cu_2p5g` | 友华 PT1570-H10-CU（2.5G 版） | `pt1570-h10-cu-2p5g` | 板型对齐真机 ITB，本仓库未真机验证 |
 
 ---
 
@@ -36,13 +36,13 @@
 | 项目 | PT1570-R10 | PT1570-H10-CU |
 |---|---|---|
 | 网口 | 4×GE（内部 GPHY） | 1×2.5GE（外置 RTL8221B，HisGMII）+ 3×GE |
-| 无线 | RTL8852CE 5G + RTL8192XBE 2.4G | RTL8852CE 5G + RTL8192XB 2.4G（双 rtw89 卡，均 RFE54） |
+| 无线 | RTL8852CE 5G + RTL8192XBE 2.4G | RTL8852CE 5G（RFE54）+ RTL8192XB 2.4G（RFE50），双 rtw89 卡，对齐真机 ITB `youhua,pt1570-h10-cu-2p5g` |
 | 校准 | DTS nvmem 直读 factory 卷 | 同 R10（factory nvmem 校准） |
 | 网口/LED 布线 | EPHY0..3 → LAN4..LAN1 | 本仓库独立 case 分支（与上游 `pt1500-h10-2p5g` 同源布线，但不依赖其标签） |
 
 **使用方法**
 
-1. GitHub Actions → `Build PT1570` → Run workflow → `target_model` 选 `youhua_pt1570_h10_cu`；
+1. GitHub Actions → `Build PT1570` → Run workflow → `target_model` 选 `youhua_pt1570_h10_cu_2p5g`；
 2. 刷机后主机名/SSID 前缀为 `PT1570-H10-CU`（如 `PT1570-H10-CU-5G` / `PT1570-H10-CU-2.4G`）。
 
 ---
@@ -79,11 +79,11 @@
 │   └── lib/firmware/regulatory.db(+.p7s)       # 带签名的无线法规库（5G 必需）
 ├── board/
 │   ├── dts/rtl9617c-pt1570-r10.dts  # R10 板级 DTS（基于 rtk-taurus.dtsi 重写，Taurus compatible）
-│   ├── dts/rtl9617c-pt1570-h10-cu-rtw89.dts  # H10-CU 板级 DTS（xcc 板型，rtw89 实验板）
+│   ├── dts/rtl9617c-pt1570-h10-cu-2p5g.dts  # H10-CU 板级 DTS（对齐真机 ITB：5G rfe54 / 2.4G rfe50 + FIT 自洽启动）
 │   ├── devices/pt1570-r10.mk.inc    # R10 的 Device 定义片段（新 PON 包名 + rtw89 kmod）
-│   └── devices/pt1570-h10-cu.mk.inc # H10-CU 的 Device 定义片段
+│   └── devices/pt1570-h10-cu-2p5g.mk.inc # H10-CU 的 Device 定义片段
 ├── scripts/
-│   ├── apply-board.sh               # 注入 DTS + Device + sysupgrade 白名单（r10 / h10-cu 通用）
+│   ├── apply-board.sh               # 注入 DTS + Device + sysupgrade 白名单（r10 / h10-cu-2p5g 通用）
 │   ├── apply-h10cu-extras.sh        # H10-CU 专属：board.d 注册 + hostapd DRIVER 默认值（仅选中时跑）
 │   ├── overlay-theme.sh             # 拉库 ucode 版 design + 清 argon 残留（适配外部 feed PON 包）
 │   ├── patch-upstream.sh            # 上游修补：fitblk 4MiB 上限 + NI EEE/LPI 关闭
