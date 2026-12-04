@@ -709,6 +709,13 @@ grep -q 'youhua,pt1570-h10-cu-rtw89-exp' board/dts/rtl9617c-pt1570-h10-cu-rtw89.
   && grep -q 'realtek,ap-firmware' board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts \
   && ok "H10-CU DTS 资产在位（compatible / RFE54 / 5G ap-firmware）" \
   || bad "H10-CU DTS 资产缺失或特征不全"
+# FIT 自洽启动三要素（verify-fit-boot.py 同口径）：xcc 原 DTS 缺前两项，
+# 2026-12-04 CI 在产物校验阶段挂 "bootargs 里没有 root=/dev/fit0"。
+grep -q 'u-boot,version = "2025.01"' board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts \
+  && grep -q 'root=/dev/fit0 rootwait' board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts \
+  && grep -q 'rootdisk = <&ubi_rootdisk>' board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts \
+  && ok "H10-CU DTS 含 FIT 自洽启动三要素（u-boot,version / root=/dev/fit0+rootwait / rootdisk）" \
+  || bad "H10-CU DTS 缺 FIT 自洽启动要素（产物校验会挂，刷机后挂根失败）"
 grep -q 'define Device/youhua_pt1570_h10_cu' board/devices/pt1570-h10-cu.mk.inc \
   && grep -q 'TARGET_DEVICES += youhua_pt1570_h10_cu' board/devices/pt1570-h10-cu.mk.inc \
   && ok "H10-CU Device 定义资产在位" \
@@ -730,6 +737,10 @@ if [ "${TARGET_MODEL:-}" = "youhua_pt1570_h10_cu" ]; then
     [ -f "$H10DTS" ] \
       && ok "源码树已注入 H10-CU DTS" \
       || bad "源码树缺 H10-CU DTS（diy-part1 注入失败？）"
+    grep -q 'root=/dev/fit0 rootwait' "$H10DTS" \
+      && grep -q 'u-boot,version' "$H10DTS" \
+      && ok "源码树 H10-CU DTS 含 FIT 自洽 bootargs" \
+      || bad "源码树 H10-CU DTS bootargs 不完整（产物校验会挂）"
     grep -q 'define Device/youhua_pt1570_h10_cu' "$WRT/target/linux/rtl9617c/image/Makefile" \
       && ok "源码树已注入 H10-CU Device 定义" \
       || bad "源码树缺 H10-CU Device 定义"

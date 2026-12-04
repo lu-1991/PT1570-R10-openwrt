@@ -22,7 +22,12 @@
 
 	chosen {
 		stdout-path = "serial0:115200n8";
-		bootargs = "earlycon console=ttyS0,115200n8 loglevel=7 clk_ignore_unused";
+		// FIT 自洽启动（与 R10 同口径）：xcc 原板型只写了裸 bootargs，靠
+		// bootloader 注入 root=；本机 U-Boot 不注入，必须在这里自带：
+		//   root=/dev/fit0（fitblk 驱动注册的设备名，不是 /dev/fitblk0）
+		//   u-boot,version 是内核 fitblk_init 的门闩，缺了静默不注册 /dev/fit0
+		u-boot,version = "2025.01";
+		bootargs = "earlycon console=ttyS0,115200n8 loglevel=7 clk_ignore_unused maxcpus=4 root=/dev/fit0 rootwait rootfstype=squashfs";
 		rootdisk = <&ubi_rootdisk>;
 	};
 
