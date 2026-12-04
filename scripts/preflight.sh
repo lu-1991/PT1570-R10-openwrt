@@ -691,6 +691,14 @@ grep -q '2.4G channel .*-> 6' files/etc/init.d/wifi-regdom \
   && ok "wifi-regdom 含 2.4G channel=6 / htmode=HT20 默认值兜底" \
   || bad "wifi-regdom 缺 2.4G 默认值兜底"
 
+# GCC 15.x：上游 pr126426 补丁会"新建" gcc-15.3.0 已自带的测试文件，
+# 工具链 prepare 阶段 hunk FAILED 直接挂（2026-12-04 CI）。修复逻辑在
+# patch-upstream.sh 里剔除该文件的 diff 段。
+grep -q "001-rtl-optimization-126426" scripts/patch-upstream.sh \
+  && grep -q 'GCC_PR126426_STRIPPED' scripts/patch-upstream.sh \
+  && ok "GCC pr126426 测试文件撞车修复已接入（剔除测试段，保留 ext-dce.cc 修复）" \
+  || bad "patch-upstream.sh 缺 GCC pr126426 补丁修复（工具链会再次在 prepare 阶段挂）"
+
 # ---------------------------------------------------------------
 sec "9. H10-CU 注入校验（仅在 TARGET_MODEL=youhua_pt1570_h10_cu 时执行）"
 # 资产层断言（无条件）：脚本/资产在仓库里就必须完整，缺了在 diy-part1 才炸太晚。

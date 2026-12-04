@@ -6,9 +6,12 @@
 # 2026-11-25 精简：新树里 tyfza1-factory（外部 feed 的 PON 包提供，不含
 # 284 字节逻辑）与 rtl9617c-xram.c（Taurus NI 驱动改为读 DTS label）都不存在，
 # 原先这两处修补不再适用；WiFi AP 固件改由 rtl*-ap-firmware 包提供（不再靠
-# files/ 手工塞）。本脚本现在只做一件事：
-#   放开 generic/510 fitblk 的 4 MiB FIT 上限 + kmalloc -> kvmalloc，
-#   否则 /dev/fit0 建不出来，刷入态启动直接灯全灭。
+# files/ 手工塞）。本脚本现在做三件事：
+#   1. 放开 generic/510 fitblk 的 4 MiB FIT 上限 + kmalloc -> kvmalloc，
+#      否则 /dev/fit0 建不出来，刷入态启动直接灯全灭；
+#   2. 从 MAC 能力声明层关闭 NI 驱动的 EEE/LPI（四口循环 Link Down/Up）；
+#   3. 剔除 GCC 15.x pr126426 补丁里的测试文件段（gcc 源码包已自带该文件，
+#      新建 hunk 必然失败，工具链 prepare 阶段会挂）。
 
 set -euo pipefail
 
@@ -156,4 +159,68 @@ grep -q 'PT1570-R10: EEE/LPI disabled' "$NI_PORT" \
   || fail 'ni_port.c 缺少 EEE 禁用标记'
 echo "NI_EEE_DISABLED=True"
 
-echo "patch-upstream OK: fitblk 上限已放开, NI EEE/LPI 已关闭"
+# ---------- GCC 15.x：pr126426 测试文件撞车（工具链 prepare 阶段 patch 失败） ----------
+# 2026-12-04 CI：上游 toolchain/gcc/patches-15.x/001-rtl-optimization-126426-*.patch
+# 是 git format-patch 产物，含两个 diff：
+#   1) gcc/ext-dce.cc                                    （代码修复，必须保留）
+#   2) 新建 gcc/testsuite/gcc.target/riscv/pr126426.c     （测试文件）
+# gcc-15.3.0 release tarball 已自带该测试文件且内容不同，patch 先报
+# "would create ... which already exists"，随后 hunk FAILED，工具链直接挂：
+#   ERROR: toolchain/gcc/initial failed to build.
+# 测试文件不参与工具链构建（GCC 自带 testsuite 默认不编），这里把第二个
+# diff 段整体剔除，只保留 ext-dce.cc 的代码修复（幂等）。
+GCC_PATCHES="$WRT/toolchain/gcc/patches-15.x"
+GCC_PATCH="$(find "$GCC_PATCHES" -maxdepth 1 -name '001-rtl-optimization-126426-*.patch' -print -quit 2>/dev/null || true)"
+if [ -z "$GCC_PATCH" ]; then
+  echo "WARN: 未找到 GCC 15.x 的 pr126426 补丁，跳过（上游已换补丁方案？）"
+elif grep -q 'gcc/testsuite/gcc.target/riscv/pr126426.c' "$GCC_PATCH"; then
+python3 - "$GCC_PATCH" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+text = p.read_text(encoding='utf-8').replace('\r\n', '\n')
+target = 'gcc/testsuite/gcc.target/riscv/pr126426.c'
+lines = text.split('\n')
+out, i = [], 0
+while i < len(lines):
+    ln = lines[i]
+    # 文件段头：`--- xxx` 且下一行是 `+++ yyy`（兼容纯 unified diff 与
+    # git format-patch；本补丁属前者，没有 diff --git 行）。
+    if ln.startswith('--- ') and i + 1 < len(lines) and lines[i + 1].startswith('+++ '):
+        if target in lines[i + 1]:
+            # 该段是测试文件：整段丢弃，跳到下一个文件段头或 EOF
+            i += 2
+            while i < len(lines):
+                nxt = lines[i]
+                if nxt.startswith('diff --git '):
+                    break
+                if nxt.startswith('--- ') and i + 1 < len(lines) \
+                        and lines[i + 1].startswith('+++ '):
+                    break
+                i += 1
+            continue
+    out.append(ln)
+    i += 1
+new = '\n'.join(out)
+# 顺带去掉 diffstat 头里指向该测试文件的条目（` path | 43 +++` / ` create mode`），
+# 它们不影响 patch 应用，但会让"补丁里已无该文件"的断言误判。
+new = '\n'.join(l for l in new.split('\n')
+                if not (l.startswith('diff --git ') and target in l)
+                and not (l.startswith(' ' + target + ' |'))
+                and not (l.startswith(' create mode ') and target in l))
+if 'gcc/ext-dce.cc' not in new:
+    raise SystemExit('ERROR: 剔除测试段后 ext-dce.cc 修复段也不见了（补丁结构与预期不符）')
+if ('+++ b/' + target) in new:
+    raise SystemExit('ERROR: 测试文件段未被剔除（补丁结构变了？）')
+p.write_text(new.rstrip('\n') + '\n', encoding='utf-8', newline='\n')
+print('stripped testsuite diff (pr126426.c already in gcc tarball)')
+PY
+  grep -q 'gcc/ext-dce.cc' "$GCC_PATCH" \
+    || fail 'GCC 补丁剔除测试段后缺 ext-dce.cc 修复'
+  ! grep -q '+++ b/gcc/testsuite/gcc.target/riscv/pr126426.c' "$GCC_PATCH" \
+    || fail 'GCC 补丁仍含 pr126426.c 文件段（patch 会再次失败）'
+  echo "GCC_PR126426_STRIPPED=True"
+else
+  echo "GCC pr126426 补丁已无测试段，跳过"
+fi
+
+echo "patch-upstream OK: fitblk 上限已放开, NI EEE/LPI 已关闭, GCC pr126426 补丁已修"
