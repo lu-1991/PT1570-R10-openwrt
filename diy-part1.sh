@@ -13,13 +13,18 @@ trap 'rc=$?; [ "$rc" -eq 0 ] || echo "::error::diy-part1 第 $LINENO 行失败 r
 
 ASSETS="${ASSETS:-$GITHUB_WORKSPACE}"
 WRT="${WRT:-$PWD}"
-BOARD="r10"          # R10-only，固定值
+BOARD="r10"          # 基础板级：R10 DTS/Device/白名单始终注入（preflight 的 R10 断言依赖它）
 DTS_STATUS="${DTS_STATUS:-verified}"
+# 选中的机型（workflow_dispatch target_model，与 diy-part2 的口径一致）。
+# 非 R10 机型时：R10 注入照常（多余 Device 定义会被 diy-part2 按机型禁用），
+# 再按下面各机型的分支追加注入。
+TARGET_MODEL="${TARGET_MODEL:-youhua_pt1570_r10}"
 
 echo "=========================================="
-echo "diy-part1: 注入 PT1570-R10 板级支持（纯 refactor / Taurus）"
+echo "diy-part1: 注入板级支持（纯 refactor / Taurus）"
 echo "  assets = $ASSETS"
 echo "  wrt    = $WRT"
+echo "  target = $TARGET_MODEL"
 echo "=========================================="
 
 test -f "$WRT/package/base-files/files/bin/config_generate" \
@@ -28,6 +33,16 @@ test -f "$WRT/package/base-files/files/bin/config_generate" \
 # ---- 1. 板级支持 ----
 PT1570_BOARD="$BOARD" ASSETS="$ASSETS" WRT="$WRT" DTS_STATUS="$DTS_STATUS" \
   bash "$ASSETS/scripts/apply-board.sh"
+
+# ---- 1b. H10-CU 板级支持（仅在选中该机型时追加；R10 构建不执行）----
+# apply-board.sh 注入 DTS / Device / platform.sh 白名单（通用逻辑），
+# apply-h10cu-extras.sh 注入 board.d 注册与 hostapd DRIVER 默认值（板级专属）。
+if [ "$TARGET_MODEL" = "youhua_pt1570_h10_cu_rtw89_exp" ]; then
+  echo "---- 1b. H10-CU 附加板级支持 ----"
+  PT1570_BOARD="h10-cu" ASSETS="$ASSETS" WRT="$WRT" DTS_STATUS="$DTS_STATUS" \
+    bash "$ASSETS/scripts/apply-board.sh"
+  ASSETS="$ASSETS" WRT="$WRT" bash "$ASSETS/scripts/apply-h10cu-extras.sh"
+fi
 
 # ---- 2. 主题切换：拉库 ucode 版 design + 移除厂商 PON 包默认主题设置 ----
 ASSETS="$ASSETS" WRT="$WRT" bash "$ASSETS/scripts/overlay-theme.sh"

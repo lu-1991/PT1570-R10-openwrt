@@ -632,12 +632,21 @@ if [ -n "${WRT:-}" ] && [ -d "$WRT/target/linux/rtl9617c" ]; then
   grep -q "SUPPORTED_DEVICES += youhua,pt1570-r10" \
        "$WRT/target/linux/rtl9617c/image/Makefile" \
     && ok "image/Makefile 已注入机型" || bad "image/Makefile 未注入机型"
-  n_wrt_board=$(grep -cE '^[[:space:]]*youhua,pt1570-r10\)$' \
-       "$WRT/target/linux/rtl9617c/base-files/lib/upgrade/platform.sh" || true)
+  # R10 两种合法形态都算（2026-12-04 起选 H10-CU 时 R10 后面会续行追加
+  # h10-cu 分支，R10 变成 `xxx|\` 续行而非最后一分支）：
+  #   \txxx)     最后一个分支
+  #   \txxx|\    续行
+  n_wrt_board=$(( $(grep -cF 'youhua,pt1570-r10)' \
+        "$WRT/target/linux/rtl9617c/base-files/lib/upgrade/platform.sh" || true) + \
+      $(grep -cF 'youhua,pt1570-r10|\' \
+        "$WRT/target/linux/rtl9617c/base-files/lib/upgrade/platform.sh" || true) ))
   [ "$n_wrt_board" -eq 2 ] \
     && ok "sysupgrade 白名单已注入（check + upgrade 两处合法 case）" \
     || bad "platform.sh 合法 R10 case 分支 $n_wrt_board 处（应为 2）"
-  ! grep -qE '^[[:space:]]*youhua,pt1570-r10[[:space:]]*\|' \
+  # 伪分支只指"孤立 | 且后无反斜杠续行"的非法写法；`xxx|\` 是合法续行。
+  ! grep -qE '^[[:space:]]*youhua,pt1570-r10[[:space:]]*\|[^\\]' \
+       "$WRT/target/linux/rtl9617c/base-files/lib/upgrade/platform.sh" \
+    && ! grep -qE '^[[:space:]]*youhua,pt1570-r10[[:space:]]*\|$' \
        "$WRT/target/linux/rtl9617c/base-files/lib/upgrade/platform.sh" \
     && ok "platform.sh 无伪 case 分支" \
     || bad "platform.sh 仍有 youhua,pt1570-r10 | 伪分支（Web 升级会失败）"
@@ -681,6 +690,59 @@ grep -q '2.4G channel .*-> 6' files/etc/init.d/wifi-regdom \
   && grep -q 'htmode=.*HT20' files/etc/init.d/wifi-regdom \
   && ok "wifi-regdom 含 2.4G channel=6 / htmode=HT20 默认值兜底" \
   || bad "wifi-regdom 缺 2.4G 默认值兜底"
+
+# ---------------------------------------------------------------
+sec "9. H10-CU 注入校验（仅在 TARGET_MODEL=youhua_pt1570_h10_cu_rtw89_exp 时执行）"
+# 资产层断言（无条件）：脚本/资产在仓库里就必须完整，缺了在 diy-part1 才炸太晚。
+grep -q 'youhua,pt1570-h10-cu-rtw89-exp' board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts \
+  && grep -q 'realtek,rfe-type = <54>' board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts \
+  && grep -q 'realtek,ap-firmware' board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts \
+  && ok "H10-CU DTS 资产在位（compatible / RFE54 / 5G ap-firmware）" \
+  || bad "H10-CU DTS 资产缺失或特征不全"
+grep -q 'define Device/youhua_pt1570_h10_cu_rtw89_exp' board/devices/pt1570-h10-cu.mk.inc \
+  && grep -q 'TARGET_DEVICES += youhua_pt1570_h10_cu_rtw89_exp' board/devices/pt1570-h10-cu.mk.inc \
+  && ok "H10-CU Device 定义资产在位" \
+  || bad "H10-CU Device 定义资产缺失"
+test -f scripts/apply-h10cu-extras.sh \
+  && sh -n scripts/apply-h10cu-extras.sh \
+  && ok "apply-h10cu-extras.sh 在位且语法正确" \
+  || bad "apply-h10cu-extras.sh 缺失或语法错误"
+# 92 号脚本必须带 board_name 守卫：H10-CU 的 files/ 共用这套 uci-defaults，
+# 没守卫会把 PT1570-R10-XXXX 的 SSID/密钥写进 H10-CU 首启配置。
+grep -q 'youhua,pt1570-r10" ] || exit 0' files/etc/uci-defaults/92-pt1570-r10-wifi-default \
+  && ok "92-wifi-default 带 board_name 守卫（不污染其他机型）" \
+  || bad "92-wifi-default 缺 board_name 守卫（会给其他机型写 R10 SSID）"
+
+# 源码树层断言：只对选了 H10-CU 的构建执行（R10 构建跳过）。
+if [ "${TARGET_MODEL:-}" = "youhua_pt1570_h10_cu_rtw89_exp" ]; then
+  if [ -n "${WRT:-}" ] && [ -d "$WRT/target/linux/rtl9617c" ]; then
+    H10DTS="$WRT/target/linux/rtl9617c/dts/rtl9617c-pt1570-h10-cu-rtw89.dts"
+    [ -f "$H10DTS" ] \
+      && ok "源码树已注入 H10-CU DTS" \
+      || bad "源码树缺 H10-CU DTS（diy-part1 注入失败？）"
+    grep -q 'define Device/youhua_pt1570_h10_cu_rtw89_exp' "$WRT/target/linux/rtl9617c/image/Makefile" \
+      && ok "源码树已注入 H10-CU Device 定义" \
+      || bad "源码树缺 H10-CU Device 定义"
+    n_h10=$(grep -cE "^[[:space:]]*youhua,pt1570-h10-cu-rtw89-exp\)$" \
+              "$WRT/target/linux/rtl9617c/base-files/lib/upgrade/platform.sh" || true)
+    [ "$n_h10" -eq 2 ] \
+      && ok "platform.sh 白名单含 H10-CU（check + upgrade 两处）" \
+      || bad "platform.sh 白名单 H10-CU 分支 $n_h10 处（应为 2）"
+    grep -q 'youhua,pt1570-h10-cu-rtw89-exp' "$WRT/target/linux/rtl9617c/base-files/etc/board.d/02_network" \
+      && grep -q 'youhua,pt1570-h10-cu-rtw89-exp' "$WRT/target/linux/rtl9617c/base-files/etc/board.d/01_leds" \
+      && ok "board.d 已注册 H10-CU（02_network + 01_leds）" \
+      || bad "board.d 未注册 H10-CU"
+    grep -q 'config DRIVER_11AX_SUPPORT
+	bool
+	default y' "$WRT/package/network/services/hostapd/Config.in" \
+      && ok "hostapd DRIVER_11AC/11AX 默认值已改 y（5G 可 HE80）" \
+      || bad "hostapd DRIVER 默认值未改（5G 只能 HT40，xcc run#18 教训）"
+  else
+    echo "  SKIP 未指定 WRT（CI 中 preflight 会校验同样内容）"
+  fi
+else
+  echo "  SKIP 当前构建机型非 H10-CU"
+fi
 
 # ---------------------------------------------------------------
 echo

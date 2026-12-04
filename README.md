@@ -25,6 +25,13 @@
 | `target_model` | 机型 | Release tag | 状态 |
 |---|---|---|---|
 | `youhua_pt1570_r10` | 友华 PT1570-R10 | `pt1570-r10` |
+| `youhua_pt1570_h10_cu_rtw89_exp` | 友华 PT1570-H10-CU（rtw89 实验板） | `pt1570-r10`（共用） |
+
+> H10-CU 板型来自 [xcc360/PT1570-R10-Actions](https://github.com/xcc360/PT1570-R10-Actions)
+> （`boards/pt1570-h10-cu`，实机跑通的 rtw89 实验配置）：1×2.5GE（外置 RTL8221B HisGMII）
+> + 3×GE，双 rtw89 卡（8852CE 5G + 8192XB 2.4G，均 RFE54）。本仓库 2026-12-04 引入，
+> 未真机验证；选中该机型时 diy-part1 会在 R10 注入之后追加 H10-CU 的
+> DTS / Device / sysupgrade 白名单 / board.d / hostapd DRIVER 默认值注入。
 
 ---
 
@@ -59,10 +66,13 @@
 │   ├── etc/uci-defaults/99-pt1570-fit          # 时区/主机名/FIT 接线兜底
 │   └── lib/firmware/regulatory.db(+.p7s)       # 带签名的无线法规库（5G 必需）
 ├── board/
-│   ├── dts/rtl9617c-pt1570-r10.dts  # 板级 DTS（基于 rtk-taurus.dtsi 重写，Taurus compatible）
-│   └── devices/pt1570-r10.mk.inc    # image/Makefile 的 Device 定义片段（新 PON 包名 + rtw89 kmod）
+│   ├── dts/rtl9617c-pt1570-r10.dts  # R10 板级 DTS（基于 rtk-taurus.dtsi 重写，Taurus compatible）
+│   ├── dts/rtl9617c-pt1570-h10-cu-rtw89.dts  # H10-CU 板级 DTS（xcc 板型，rtw89 实验板）
+│   ├── devices/pt1570-r10.mk.inc    # R10 的 Device 定义片段（新 PON 包名 + rtw89 kmod）
+│   └── devices/pt1570-h10-cu.mk.inc # H10-CU 的 Device 定义片段
 ├── scripts/
-│   ├── apply-board.sh               # 注入 DTS + Device + sysupgrade 白名单（Taurus 树）
+│   ├── apply-board.sh               # 注入 DTS + Device + sysupgrade 白名单（r10 / h10-cu 通用）
+│   ├── apply-h10cu-extras.sh        # H10-CU 专属：board.d 注册 + hostapd DRIVER 默认值（仅选中时跑）
 │   ├── overlay-theme.sh             # 拉库 ucode 版 design + 清 argon 残留（适配外部 feed PON 包）
 │   ├── patch-upstream.sh            # 上游修补：fitblk 4MiB 上限 + NI EEE/LPI 关闭
 │   ├── preflight.sh                 # 静态自检，编译前跑，任何 FAIL 立即终止
