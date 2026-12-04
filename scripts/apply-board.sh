@@ -2,7 +2,7 @@
 # 把「机型支持」注入纯 refactor (Taurus) 源码树。幂等。
 #
 #   env PT1570_BOARD = r10 | h10-cu
-#                      r10    = PT1570-R10（默认，真机验证目标）
+#                      r10    = PT1570-R10-CU（默认，真机验证目标）
 #                      h10-cu = PT1570-H10-CU rtw89 实验板（xcc 板型，
 #                               需配合 scripts/apply-h10cu-extras.sh 完成
 #                               board.d / hostapd 附加注入，见 diy-part1.sh）
@@ -37,10 +37,10 @@ WRT="${WRT:-$ASSETS/wrt}"
 STATUS="${DTS_STATUS:-experimental}"
 
 case "$BOARD" in
-  r10)    PROFILE="youhua_pt1570_r10"
+  r10)    PROFILE="youhua_pt1570_r10_cu"
           DTS="rtl9617c-pt1570-r10"
           BOARD_NAME="youhua,pt1570-r10" ;;
-  h10-cu) PROFILE="youhua_pt1570_h10_cu_rtw89_exp"
+  h10-cu) PROFILE="youhua_pt1570_h10_cu"
           DTS="rtl9617c-pt1570-h10-cu-rtw89"
           BOARD_NAME="youhua,pt1570-h10-cu-rtw89-exp" ;;
   *) echo "ERROR: PT1570_BOARD must be r10 or h10-cu" >&2; exit 1 ;;

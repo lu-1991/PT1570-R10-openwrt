@@ -10,15 +10,15 @@
 #     xcc 原配置用 wpad-openssl，如需 WPA3 可自行换）；
 #   * 保留 xcc 的调试工具（iperf3/ethtool/ip-full/curl/htop/openssl-util/socat，
 #     实验板测试 2.5G/WiFi 用得上；spi-nand 251MB UBI 分区，无空间压力）。
-# define 的名字带 _exp 后缀（SUPPORTED_DEVICES 是 youhua,pt1570-h10-cu-rtw89-exp），
-# profile 名下划线会被转成 youhua,pt1570,h10,cu,rtw89,exp，与 compatible 对不上，
+# profile 名 youhua_pt1570_h10_cu 下划线会被转成 youhua,pt1570,h10,cu，
+# 与 compatible（youhua,pt1570-h10-cu-rtw89-exp）对不上，
 # 必须显式追加正确值 youhua,pt1570-h10-cu-rtw89-exp。
 
-define Device/youhua_pt1570_h10_cu_rtw89_exp
+define Device/youhua_pt1570_h10_cu
   DEVICE_VENDOR := Youhua
   DEVICE_MODEL := PT1570-H10-CU
   # 只影响显示文本，不进文件名、不参与 sysupgrade 机型校验（那用 SUPPORTED_DEVICES）。
-  DEVICE_VARIANT := rtw89-exp-UBI
+  DEVICE_VARIANT := UBI
   SUPPORTED_DEVICES += youhua,pt1570-h10-cu-rtw89-exp
   DEVICE_DTS := rtl9617c-pt1570-h10-cu-rtw89
   DEVICE_DTS_DIR := ../dts
@@ -41,4 +41,4 @@ define Device/youhua_pt1570_h10_cu_rtw89_exp
 	fit gzip $$(KDIR)/image-rtl9617c-pt1570-h10-cu-rtw89.dtb external-static-with-rootfs | \
 	pad-rootfs | append-metadata
 endef
-TARGET_DEVICES += youhua_pt1570_h10_cu_rtw89_exp
+TARGET_DEVICES += youhua_pt1570_h10_cu

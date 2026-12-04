@@ -1,6 +1,6 @@
 #!/bin/bash
 # ================================================================
-# preflight.sh —— PT1570-R10-CI 静态自检
+# preflight.sh —— PT1570-openwrt 静态自检
 # 在仓库根目录运行；可选 env WRT=已注入的源码树 做第 8 节深度校验。
 # 任何 FAIL 都会让 CI 在编译前终止（workflow 第 12 步调用）。
 # ================================================================
@@ -588,8 +588,8 @@ sec "7e/7f. WiFi 链路口径（旧 symlink/ITB 资产已清，保留在用项�
 [ ! -f files/etc/modules.d/50-rtl-ax-ap ] \
   && ok "旧 rtl_ax_ap 模块加载项已移除" \
   || bad "50-rtl-ax-ap 仍在（会 modprobe 不存在的 rtl_ax_ap）"
-grep -q 'PT1570-R10-5G-' files/etc/uci-defaults/92-pt1570-r10-wifi-default \
-  && grep -q 'PT1570-R10-' files/etc/uci-defaults/92-pt1570-r10-wifi-default \
+grep -q 'PT1570-R10-CU-5G-' files/etc/uci-defaults/92-pt1570-r10-wifi-default \
+  && grep -q 'PT1570-R10-CU-' files/etc/uci-defaults/92-pt1570-r10-wifi-default \
   && ok "首启双频 SSID 由 LAN MAC 生成" || bad "92-wifi-default 缺 SSID 派生逻辑"
 for s in 92-pt1570-r10-wifi-default 97-pt1570-r10-wifi24 \
          98-pt1570-r10-wifi-stability; do
@@ -692,15 +692,15 @@ grep -q '2.4G channel .*-> 6' files/etc/init.d/wifi-regdom \
   || bad "wifi-regdom 缺 2.4G 默认值兜底"
 
 # ---------------------------------------------------------------
-sec "9. H10-CU 注入校验（仅在 TARGET_MODEL=youhua_pt1570_h10_cu_rtw89_exp 时执行）"
+sec "9. H10-CU 注入校验（仅在 TARGET_MODEL=youhua_pt1570_h10_cu 时执行）"
 # 资产层断言（无条件）：脚本/资产在仓库里就必须完整，缺了在 diy-part1 才炸太晚。
 grep -q 'youhua,pt1570-h10-cu-rtw89-exp' board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts \
   && grep -q 'realtek,rfe-type = <54>' board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts \
   && grep -q 'realtek,ap-firmware' board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts \
   && ok "H10-CU DTS 资产在位（compatible / RFE54 / 5G ap-firmware）" \
   || bad "H10-CU DTS 资产缺失或特征不全"
-grep -q 'define Device/youhua_pt1570_h10_cu_rtw89_exp' board/devices/pt1570-h10-cu.mk.inc \
-  && grep -q 'TARGET_DEVICES += youhua_pt1570_h10_cu_rtw89_exp' board/devices/pt1570-h10-cu.mk.inc \
+grep -q 'define Device/youhua_pt1570_h10_cu' board/devices/pt1570-h10-cu.mk.inc \
+  && grep -q 'TARGET_DEVICES += youhua_pt1570_h10_cu' board/devices/pt1570-h10-cu.mk.inc \
   && ok "H10-CU Device 定义资产在位" \
   || bad "H10-CU Device 定义资产缺失"
 test -f scripts/apply-h10cu-extras.sh \
@@ -708,19 +708,19 @@ test -f scripts/apply-h10cu-extras.sh \
   && ok "apply-h10cu-extras.sh 在位且语法正确" \
   || bad "apply-h10cu-extras.sh 缺失或语法错误"
 # 92 号脚本必须带 board_name 守卫：H10-CU 的 files/ 共用这套 uci-defaults，
-# 没守卫会把 PT1570-R10-XXXX 的 SSID/密钥写进 H10-CU 首启配置。
+# 没守卫会把 PT1570-R10-CU-XXXX 的 SSID/密钥写进 H10-CU 首启配置。
 grep -q 'youhua,pt1570-r10" ] || exit 0' files/etc/uci-defaults/92-pt1570-r10-wifi-default \
   && ok "92-wifi-default 带 board_name 守卫（不污染其他机型）" \
   || bad "92-wifi-default 缺 board_name 守卫（会给其他机型写 R10 SSID）"
 
 # 源码树层断言：只对选了 H10-CU 的构建执行（R10 构建跳过）。
-if [ "${TARGET_MODEL:-}" = "youhua_pt1570_h10_cu_rtw89_exp" ]; then
+if [ "${TARGET_MODEL:-}" = "youhua_pt1570_h10_cu" ]; then
   if [ -n "${WRT:-}" ] && [ -d "$WRT/target/linux/rtl9617c" ]; then
     H10DTS="$WRT/target/linux/rtl9617c/dts/rtl9617c-pt1570-h10-cu-rtw89.dts"
     [ -f "$H10DTS" ] \
       && ok "源码树已注入 H10-CU DTS" \
       || bad "源码树缺 H10-CU DTS（diy-part1 注入失败？）"
-    grep -q 'define Device/youhua_pt1570_h10_cu_rtw89_exp' "$WRT/target/linux/rtl9617c/image/Makefile" \
+    grep -q 'define Device/youhua_pt1570_h10_cu' "$WRT/target/linux/rtl9617c/image/Makefile" \
       && ok "源码树已注入 H10-CU Device 定义" \
       || bad "源码树缺 H10-CU Device 定义"
     n_h10=$(grep -cE "^[[:space:]]*youhua,pt1570-h10-cu-rtw89-exp\)$" \

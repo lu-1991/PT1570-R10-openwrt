@@ -18,20 +18,20 @@ ASSETS="${ASSETS:-$GITHUB_WORKSPACE}"
 # 只编所选机型；其余机型在下面第 5 节统一关闭。
 # 2026-11-25 纯 refactor：上游 refactor 线只剩两个机型（pt1500-h10-2p5g /
 # tianyi-tyfza1-2p5g），4GE 板定义已被删除；加上我们注入的 R10 共三个。
-# 2026-12-04 新增第 4 个：youhua_pt1570_h10_cu_rtw89_exp（H10-CU rtw89 实验板，
-# xcc 板型，本仓库未真机验证；板级注入见 diy-part1.sh 1b 节）。
-ALL_DEVICES="youhua_pt1570_r10 tianyi_tyfza1_2p5g youhua_pt1500_h10_2p5g youhua_pt1570_h10_cu_rtw89_exp"
-PROFILE="${TARGET_MODEL:-youhua_pt1570_r10}"
+# 2026-12-04 新增第 4 个：youhua_pt1570_h10_cu（友华 PT1570-H10-CU，xcc 板型，
+# 本仓库未真机验证；板级注入见 diy-part1.sh 1b 节）。
+ALL_DEVICES="youhua_pt1570_r10_cu tianyi_tyfza1_2p5g youhua_pt1500_h10_2p5g youhua_pt1570_h10_cu"
+PROFILE="${TARGET_MODEL:-youhua_pt1570_r10_cu}"
 case " $ALL_DEVICES " in
   *" $PROFILE "*) ;;
   *) fail "未知机型 '$PROFILE'（可选：$ALL_DEVICES）" ;;
 esac
 # 主机名/SSID 默认值跟随机型（仍可用环境变量覆盖）
 case "$PROFILE" in
-  youhua_pt1570_r10)      MODEL_LABEL="PT1570-R10" ;;
+  youhua_pt1570_r10_cu)   MODEL_LABEL="PT1570-R10-CU" ;;
   tianyi_tyfza1_2p5g)     MODEL_LABEL="TYFZA1-2.5G" ;;
   youhua_pt1500_h10_2p5g) MODEL_LABEL="PT1500-H10" ;;
-  youhua_pt1570_h10_cu_rtw89_exp) MODEL_LABEL="PT1570-H10-CU" ;;
+  youhua_pt1570_h10_cu)   MODEL_LABEL="PT1570-H10-CU" ;;
 esac
 WRT_IP="${WRT_IP:-192.168.1.1}"
 WRT_NAME="${WRT_NAME:-$MODEL_LABEL}"

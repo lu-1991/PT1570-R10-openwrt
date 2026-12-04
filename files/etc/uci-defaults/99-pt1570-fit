@@ -11,7 +11,7 @@ TZ_NEW='<+08>-8'
 ZONE_NEW='Asia/Shanghai'
 
 case "$(board_name)" in
-  youhua,pt1570-r10) HOST_NEW='PT1570-R10' ;;
+  youhua,pt1570-r10) HOST_NEW='PT1570-R10-CU' ;;
   *) HOST_NEW='' ;;
 esac
 

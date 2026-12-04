@@ -8,12 +8,12 @@
 #   * wpad 由 mbedtls 换成 basic-mbedtls（与上游 tianyi 板一致，避免与
 #     wpad-mbedtls 抢包）。
 
-define Device/youhua_pt1570_r10
+define Device/youhua_pt1570_r10_cu
   DEVICE_VENDOR := Youhua
-  DEVICE_MODEL := PT1570-R10
+  DEVICE_MODEL := PT1570-R10-CU
   # 只影响显示文本，不进文件名、不参与 sysupgrade 机型校验（那用 SUPPORTED_DEVICES）。
   DEVICE_VARIANT := UBI
-  # profile 名下划线会被转成 youhua,pt1570,r10，与 DTS compatible 对不上，
+  # profile 名下划线会被转成 youhua,pt1570,r10,cu，与 DTS compatible 对不上，
   # 必须显式追加正确值 youhua,pt1570-r10。
   SUPPORTED_DEVICES += youhua,pt1570-r10
   DEVICE_DTS := rtl9617c-pt1570-r10
@@ -36,4 +36,4 @@ define Device/youhua_pt1570_r10
 	fit gzip $$(KDIR)/image-rtl9617c-pt1570-r10.dtb external-static-with-rootfs | \
 	pad-rootfs | append-metadata
 endef
-TARGET_DEVICES += youhua_pt1570_r10
+TARGET_DEVICES += youhua_pt1570_r10_cu

@@ -1,7 +1,7 @@
 #!/bin/bash
 # H10-CU（youhua,pt1570-h10-cu-rtw89-exp）板级附加注入。幂等。
 #
-# 由 diy-part1.sh 在 TARGET_MODEL=youhua_pt1570_h10_cu_rtw89_exp 时调用，
+# 由 diy-part1.sh 在 TARGET_MODEL=youhua_pt1570_h10_cu 时调用，
 # 跟在 apply-board.sh h10-cu（DTS / Device / platform.sh 白名单）之后执行。
 # R10 构建完全不执行本脚本。
 #
