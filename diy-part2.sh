@@ -455,12 +455,18 @@ echo "  OK   UIMAGE_FIT_BLK + MTD_ROOTFS_ROOT_DEV"
 # 板级注入核验
 grep -q "SUPPORTED_DEVICES += youhua,pt1570-r10" target/linux/rtl9617c/image/Makefile \
   || fail "image/Makefile 缺少 SUPPORTED_DEVICES"
-n_platform_board=$(grep -cE '^[[:space:]]*youhua,pt1570-r10\)$' \
-  target/linux/rtl9617c/base-files/lib/upgrade/platform.sh || true)
+# R10 两种合法形态都算（2026-12-04 起选 H10-CU 时 R10 后面会续行追加
+# h10-cu 分支，R10 变成 `xxx|\` 续行而非最后一分支，与 preflight 第 8 节同一口径）：
+#   \txxx)     最后一个分支
+#   \txxx|\    续行
+PLAT=target/linux/rtl9617c/base-files/lib/upgrade/platform.sh
+n_platform_board=$(( $(grep -cE '^[[:space:]]*youhua,pt1570-r10\)$' "$PLAT" || true) + \
+      $(grep -cF 'youhua,pt1570-r10|\' "$PLAT" || true) ))
 [ "$n_platform_board" -eq 2 ] \
   || fail "platform.sh 合法 R10 case 分支 $n_platform_board 处（应为 2：check + upgrade）"
-! grep -qE '^[[:space:]]*youhua,pt1570-r10[[:space:]]*\|' \
-  target/linux/rtl9617c/base-files/lib/upgrade/platform.sh \
+# 伪分支只指"孤立 | 且后无反斜杠续行"的非法写法；`xxx|\` 是合法续行。
+! grep -qE '^[[:space:]]*youhua,pt1570-r10[[:space:]]*\|[^\\]' "$PLAT" \
+  && ! grep -qE '^[[:space:]]*youhua,pt1570-r10[[:space:]]*\|$' "$PLAT" \
   || fail "platform.sh 存在 youhua,pt1570-r10 | 伪分支（Web 升级会失败）"
 test -f target/linux/rtl9617c/dts/rtl9617c-pt1570-r10.dts \
   || fail "DTS 缺失"
