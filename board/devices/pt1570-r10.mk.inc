@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
-# 插入到 target/linux/rtl9617c/image/Makefile 的 $(eval $(call BuildImage)) 之前。
+# 插入到 target/linux/rtl9617c/image/Makefile 的 BuildImage eval 行之前。
+# 注意：本文件注释里禁止出现注入锚点的字面量（marker），否则第二次注入
+# 会命中注释里的文字、把块插进注释中间，make 直接 missing separator。
 # 纯 refactor (Taurus) 基线 d39cfc6；产物规则与上游 tianyi_tyfza1_2p5g 一致。
 # 2026-11-25 重写：
 #   * PON 包换成外部 feed 的 rtl9617c-pon-control / luci-app-rtl9617c-pon；

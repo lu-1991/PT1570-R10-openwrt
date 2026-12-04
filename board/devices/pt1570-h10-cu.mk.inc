@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 # PT1570-H10-CU（rtw89 实验板）Device 定义，插入到
-# target/linux/rtl9617c/image/Makefile 的 $(eval $(call BuildImage)) 之前。
+# target/linux/rtl9617c/image/Makefile 的 BuildImage eval 行之前。
+# 注意：本文件注释里禁止出现注入锚点的字面量（marker），否则后续注入
+# 会命中注释里的文字、把块插进注释中间，make 直接 missing separator。
 # 来源：xcc360/PT1570-R10-Actions boards/pt1570-h10-cu（实机跑通的实验配置），
 # 2026-12-04 按本仓库 R10 的口径调整：
 #   * 镜像构建块对齐 R10（显式 fit sysupgrade.itb + recovery initramfs，

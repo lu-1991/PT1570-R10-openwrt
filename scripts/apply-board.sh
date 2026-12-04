@@ -82,13 +82,19 @@ if ! grep -q "define Device/${PROFILE}" "$IMG_MK"; then
   python3 - "$IMG_MK" "$INC" <<'PY'
 import sys, pathlib
 mk = pathlib.Path(sys.argv[1])
-inc = pathlib.Path(sys.argv[2]).read_text(encoding='utf-8')
-text = mk.read_text(encoding='utf-8')
+inc = pathlib.Path(sys.argv[2]).read_text(encoding='utf-8').replace('\r\n', '\n')
+text = mk.read_text(encoding='utf-8').replace('\r\n', '\n')
 marker = '$(eval $(call BuildImage))'
+if text.count(marker) != 1:
+    raise SystemExit(f'ERROR: BuildImage marker 出现 {text.count(marker)} 次（应为 1）；'
+                     '资产注释里混入了 marker 字面量？')
 if marker not in text:
     raise SystemExit('ERROR: BuildImage marker not found in image/Makefile')
-text = text.replace(marker, inc.rstrip() + '\n\n' + marker, 1)
-mk.write_text(text, encoding='utf-8')
+# 用最后一个（也是唯一一个）marker：若资产注释曾含 marker 字面量，第一个
+# 命中点会在注释中间，把块插进注释里 -> make missing separator（run 教训）。
+idx = text.rfind(marker)
+text = text[:idx] + inc.rstrip() + '\n\n' + marker + text[idx + len(marker):]
+mk.write_text(text, encoding='utf-8', newline='\n')
 print('injected Device definition before BuildImage')
 PY
 else
