@@ -202,12 +202,12 @@ jobs:
           grep -q 'coherent-atu' target/linux/rtl9617c/dts/rtk-taurus.dtsi \
             && grep -q 'irq-affinity' target/linux/rtl9617c/files-6.18/drivers/pci/controller/dwc/pcie-taurus.c \
             || { echo "::error::基线缺 cd75278（PCIe coherent ATU / irq-affinity）"; exit 1; }
-          grep -q 'rtw8192xb_tssi_track' package/kernel/mac80211/patches/rtl/103-wifi-rtw89-add-8192xbe.patch \
+          grep -q 'rtw8192xb_tssi_track' package/kernel/mac80211/patches/rtl/121-wifi-rtw89-add-8192xbe.patch \
             || { echo "::error::基线缺 b842507（8192XB 闭环射频校准 TSSI/DPK/TXGAPK）"; exit 1; }
-          grep -qF 'devm_kfree(rtwdev->dev, sband)' package/kernel/mac80211/patches/rtl/100-wifi-rtw89-ap-firmware-variant.patch \
+          grep -qF 'devm_kfree(rtwdev->dev, sband)' package/kernel/mac80211/patches/rtl/104-wifi-rtw89-ap-firmware-variant.patch \
             || { echo "::error::基线缺 79b6a45（rmmod 时 kfree/devm mismatched 崩溃）"; exit 1; }
-          grep -qF 'B_AX_WDE_EMPTY_QUE_CMAC0_MBH' package/kernel/mac80211/patches/rtl/100-wifi-rtw89-ap-firmware-variant.patch \
-            && grep -qF 'beacon_int * 1100' package/kernel/mac80211/patches/rtl/100-wifi-rtw89-ap-firmware-variant.patch \
+          grep -qF 'B_AX_WDE_EMPTY_QUE_CMAC0_MBH' package/kernel/mac80211/patches/rtl/104-wifi-rtw89-ap-firmware-variant.patch \
+            && grep -qF 'beacon_int * 1100' package/kernel/mac80211/patches/rtl/104-wifi-rtw89-ap-firmware-variant.patch \
             || { echo "::error::基线缺 c815335（flush/beacon timeout 修复）"; exit 1; }
 
           # ---- 插件编译前提（这一步是 2026-11-29 升级基线的原因）----

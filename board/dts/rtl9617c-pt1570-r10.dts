@@ -257,7 +257,7 @@
 
 &pcie0_port {
 	// 5 GHz RTL8852CE. AP firmware + RFE54 tables come from the upstream
-	// mac80211 backport patches (100-103) and rtl8852ce-ap-firmware package.
+	// mac80211 backport patches and rtl8852ce-ap-firmware package.
 	wifi5g: wifi@0,0 {
 		compatible = "pci10ec,c852";
 		reg = <0x0000 0 0 0 0>;
@@ -278,24 +278,13 @@
 };
 
 &pcie1_port {
-	// 2.4 GHz RTL8192XBE. eFEM (RFE54) —— 板上是外置 FEM（旧固件表集里的
-	// RFE54/RTK66287 就是这颗 PA+LNA 模组），不是内置 PA 的 iFEM。
-	//
-	// 为什么不能写 50：rtw8192xb_rfe_gpio() 里只有 rfe_type > 50 才会把
-	// PAPE（PA 使能）/ TRSW（TX-RX 开关）/ LNAON 路由到引脚，50 分支一条
-	// GPIO 都不配。写上 50 时外置 FEM 的 T/R 开关永远停在接收侧、PA 使能
-	// 悬空，实测表现就是：RX 正常（扫到 -60dBm 邻居 AP）、hostapd
-	// AP-ENABLED、txpower 20dBm、驱动侧 tx_packets 也在涨，但手机贴着
-	// 天线也搜不到 SSID —— 帧出了 MAC，没有一级放大送出去。
-	//
-	// 历史教训：2026-11-26 曾据"旧厂商固件用 RFE50/PON_2G 表"改写过 50，
-	// 但那份固件同时带了 RFE50 和 RFE54 两套表（厂商一套固件覆盖多个板型），
-	// 不能反推本板型号。真机结果证明 50 是错的。
+	// 2.4 GHz RTL8192XBE. 按 2026-12-05 决定完全对齐上游 PT1570-H10-CU：
+	// rfe-type=50（iFEM）+ cal@3000，不再保留本仓库此前的 RFE54 真机口径。
 	// realtek,rfe-type 会覆盖芯片 efuse，所以日志里的 RFE 值来自这里。
 	wifi2g: wifi@0,0 {
 		compatible = "pci10ec,0192";
 		reg = <0x0000 0 0 0 0>;
-		realtek,rfe-type = <54>;
+		realtek,rfe-type = <50>;
 		nvmem-cells = <&wifi_cal_radio1>;
 		nvmem-cell-names = "wifi-calibration";
 	};

@@ -24,14 +24,10 @@ for f in diy-part1.sh diy-part2.sh \
          scripts/apply-board.sh scripts/overlay-theme.sh \
          scripts/patch-upstream.sh scripts/verify-fit-boot.py \
          board/dts/rtl9617c-pt1570-r10.dts board/devices/pt1570-r10.mk.inc \
+         board/patches/113-wifi-rtw89-preserve-pt1570-xtal-control.patch \
+         board/patches/123-wifi-rtw89-preserve-pt1570-8192xb-xtal-trim.patch \
          files/etc/uci-defaults/96-pt1570-r10-leds \
-         files/etc/uci-defaults/97-pt1570-r10-wifi24 \
-         files/etc/uci-defaults/98-pt1570-r10-wifi-stability \
          files/etc/uci-defaults/99-pt1570-fit \
-         files/lib/firmware/regulatory.db \
-         files/lib/firmware/regulatory.db.p7s \
-         files/etc/hotplug.d/ieee80211/10-wifi-detect \
-         files/etc/uci-defaults/92-pt1570-r10-wifi-default \
          files/etc/init.d/tyfza1-factory; do
   [ -f "$f" ] && ok "$f" || bad "缺 $f"
 done
@@ -39,14 +35,26 @@ done
 
 # ---------------------------------------------------------------
 sec "2. 换行符（CRLF 曾让 CI 秒挂）"
-python3 - <<'PY' && ok "所有文本文件均为 LF" || bad "存在 CRLF 文件"
-import pathlib, sys
-bad = [str(p) for p in pathlib.Path('.').rglob('*')
-       if p.is_file()
-       and '.git' not in p.parts          # .git 二进制对象天然含 \r，跳过
-       and p.suffix.lower() not in ('.bin', '.db', '.p7s')  # 二进制资产
-       and b'\r' in p.read_bytes()]
-for b in bad[:5]: print("    CR:", b)
+python3 - <<'PY' && ok "所有受控文本文件均为 LF" || bad "存在 CRLF 文件"
+import pathlib, subprocess, sys
+# 只扫 git 受控文件：本地残留的上游源码目录（未跟踪）里的图片含 \r，
+# 不该让本仓库自检误报。二进制资产同样跳过。
+tracked = subprocess.run(['git', 'ls-files', '-z'],
+                         capture_output=True).stdout.decode('utf-8', 'replace').split('\0')
+bad = []
+for name in tracked:
+    if not name:
+        continue
+    p = pathlib.Path(name)
+    if not p.is_file():
+        continue
+    if p.suffix.lower() in ('.bin', '.db', '.p7s', '.png', '.bmp',
+                            '.jpg', '.jpeg', '.gif'):
+        continue
+    if b'\r' in p.read_bytes():
+        bad.append(name)
+for b in bad[:5]:
+    print("    CR:", b)
 sys.exit(1 if bad else 0)
 PY
 
@@ -300,51 +308,46 @@ else
 fi
 
 # ---------------------------------------------------------------
-sec "5c. 无线默认值（2026-11-16 起对齐原厂：协议/信道交还驱动推导）"
-# 回归点（都真实发生过）：
-#   * 加密改回 psk2 / SSID 不分频段 -> 首启分不清哪个是 2.4G；
-#   * 生成器把 wifi-iface 写 disabled=1 -> 刷完看不到任何 SSID。
-# 2026-11-16 决定：htmode / 信道不再钉死（原厂 rootfs 的 mac80211.uc 与上游
-# 逐行相同，全靠驱动能力推导：2G=HE20、5G=HE80、信道 auto）。
-# 历史：2026-11-14 曾钉 2G HT20 修"手机搜不到 2.4G"，未经真机复验即回退。
+sec "5c. 无线方案：完全对齐上游（本仓库不再注入 SSID / 兜底）"
+# 2026-12-05 决定：删光本仓库自研无线方案 —— 92/97/98 uci-default、
+# wifi-regdom init.d、10-wifi-detect hotplug、自带 regulatory.db(+.p7s)、
+# diy-part2 的 mac80211.uc 改写。country=CN 改由上游 board.d/04_wireless
+# 提供（apply-board.sh 注入 R10 独立 case）；regdb 由 wireless-regdb 包提供。
+# 刷机后 SSID=OpenWrt、disabled=1 —— 与上游 PT1570-H10-CU 行为一致。
 D2=diy-part2.sh
 if [ -f "$D2" ]; then
-  ! grep -qF 'htmode = "HT20"' "$D2" \
-    && ok "生成器不钉 htmode（协议交还驱动推导，与原厂一致）" \
-    || bad "diy-part2 仍存在 HT20 钉死（应交还驱动推导）"
-  grep -qF "band_name == '2g' ?" "$D2" \
-    && ok "SSID 按频段区分（-2.4G / -5G）" \
-    || bad "diy-part2 未按频段区分 SSID"
-  grep -qF "', 'none')," "$D2" \
-    && ok "无线默认开放（encryption=none）" \
-    || bad "diy-part2 未把默认加密设为 none"
-  grep -q 'command -v python3' "$D2" \
-    && ok "改写前检查 python3（缺了会明确报错）" \
-    || bad "diy-part2 未检查 python3"
-  W24=files/etc/uci-defaults/97-pt1570-r10-wifi24
-  [ -f "$W24" ] \
-    && ok "2.4G 开机兜底脚本在位" || bad "缺 $W24"
-  grep -qE "country='?CN" "$W24" 2>/dev/null \
-    && ok "兜底脚本统一 country=CN（与原厂 92 号一致）" || bad "兜底脚本未设 country=CN"
-  ! grep -qE "htmode='?[A-Z]+[0-9]+|channel='?[0-9]+" "$W24" 2>/dev/null \
-    && ok "兜底脚本不钉 htmode / 信道" || bad "兜底脚本钉死了 htmode / 信道"
-  # 只碰 2.4G：脚本里出现 radio0 的直写就说明会连 5G 一起改，属于越界
-  ! grep -q 'radio0' "$W24" 2>/dev/null \
-    && ok "兜底脚本不碰 5G（无 radio0 直写）" || bad "兜底脚本出现 radio0 直写"
-  # 断流缓解脚本（2026-11-16）：不踢空闲终端 + 统一 country=CN
-  W98=files/etc/uci-defaults/98-pt1570-r10-wifi-stability
-  [ -f "$W98" ] \
-    && ok "断流缓解脚本在位" || bad "缺 $W98"
-  grep -q 'skip_inactivity_poll' "$W98" 2>/dev/null \
-    && grep -q 'disassoc_low_ack' "$W98" 2>/dev/null \
-    && ok "断流缓解：不踢空闲终端（skip_inactivity_poll + disassoc_low_ack）" \
-    || bad "断流缓解脚本缺 skip_inactivity_poll / disassoc_low_ack"
-  ! grep -qE "htmode='?[A-Z]+[0-9]+|channel='?[0-9]+" "$W98" 2>/dev/null \
-    && ok "断流缓解脚本不钉 htmode / 信道" || bad "断流缓解脚本钉死了 htmode / 信道"
-  ! grep -q 'radio0' "$W98" 2>/dev/null \
-    && ok "断流缓解脚本按 band/hwmode 判定（无 radio0 直写）" \
-    || bad "断流缓解脚本出现 radio0 直写"
+  for dead in WIFI_UC SSID_5G SSID_24G WRT_SSID mac80211.uc; do
+    ! grep -qF "$dead" "$D2" \
+      && ok "diy-part2 无 $dead 残留" \
+      || bad "diy-part2 仍残留 $dead（本仓库无线方案应已全部删除）"
+  done
 fi
+for dead in files/etc/uci-defaults/92-pt1570-r10-wifi-default \
+            files/etc/uci-defaults/97-pt1570-r10-wifi24 \
+            files/etc/uci-defaults/98-pt1570-r10-wifi-stability \
+            files/etc/init.d/wifi-regdom \
+            files/etc/hotplug.d/ieee80211/10-wifi-detect \
+            files/lib/firmware/regulatory.db \
+            files/lib/firmware/regulatory.db.p7s; do
+  [ ! -e "$dead" ] && ok "已删除 $dead" || bad "仍残留 $dead"
+done
+AB=scripts/apply-board.sh
+grep -qF 'board.d/04_wireless' "$AB" \
+  && grep -qF 'ucidef_set_country "CN"' "$AB" \
+  && grep -qF 'youhua,pt1570-r10)' "$AB" \
+  && ok "apply-board.sh 注入 R10 独立 case 的 country=CN" \
+  || bad "apply-board.sh 未注入 country=CN（上游 04_wireless 方案缺失）"
+for p in 113-wifi-rtw89-preserve-pt1570-xtal-control.patch \
+         123-wifi-rtw89-preserve-pt1570-8192xb-xtal-trim.patch; do
+  f="board/patches/$p"
+  [ -f "$f" ] \
+    && grep -qF 'of_machine_is_compatible("youhua,pt1570-r10")' "$f" \
+    && ok "$p 存在且 scope=R10" \
+    || bad "$p 缺失或 scope 不是 R10"
+  grep -qF "$p" "$AB" \
+    && ok "apply-board.sh 会植入 $p" \
+    || bad "apply-board.sh 未植入 $p"
+done
 
 # ---------------------------------------------------------------
 sec "5d. 编译加速（缓存 / ccache / 并发）"
@@ -431,6 +434,16 @@ if [ -n "$WF" ] && [ -f "$WF" ]; then
   ! grep -qE 'key: pt1570-(tc|ccache)-.*SOURCE_HASH' "$WF" \
     && ok "工具链/ccache key 不含 SOURCE_HASH" \
     || bad "缓存 key 仍含 SOURCE_HASH（跟随分支时会每次 miss）"
+  # 上游 mac80211 补丁已重编号：100->104、103->121（2026-12-04 force push）。
+  # workflow Clone 断言必须跟上，否则基线检查永远失败。
+  grep -qF 'rtl/121-wifi-rtw89-add-8192xbe.patch' "$WF" \
+    && grep -qF 'rtl/104-wifi-rtw89-ap-firmware-variant.patch' "$WF" \
+    && ok "workflow Clone 断言上游补丁新编号 104/121" \
+    || bad "workflow 缺上游补丁新编号 104/121（基线检查会挂）"
+  ! grep -qF 'rtl/100-wifi-rtw89' "$WF" \
+    && ! grep -qF 'rtl/103-wifi-rtw89' "$WF" \
+    && ok "workflow 无旧补丁编号 100/103 残留" \
+    || bad "workflow 仍用旧补丁编号 100/103（上游重编号后会挂）"
 else
   bad "没有 workflow 可检查"
 fi
@@ -482,19 +495,15 @@ grep -q '#include "rtk-taurus.dtsi"' "$DTS" \
 grep -q 'realtek,ap-firmware' "$DTS" \
   && ok "R10 DTS 5G 节点设 realtek,ap-firmware" \
   || bad "R10 DTS 缺 realtek,ap-firmware（AP 固件不会被选用）"
-# 2026-11-26 真机定案：双频都用 RFE54（eFEM）。
-# rtw8192xb_rfe_gpio() 只有 rfe_type > 50 才配 PAPE/TRSW/LNAON 的 GPIO 路由，
-# 写 50（iFEM）时外置 FEM 的 T/R 开关停在接收侧、PA 使能悬空，实测症状是
-# RX 正常（扫到 -60dBm 邻居 AP）、AP-ENABLED、txpower 20dBm、驱动 tx_packets
-# 也在涨，但手机贴着天线也搜不到 SSID —— 所以 2.4G 必须是 eFEM。
-# 曾经的错判依据"旧厂商固件用 RFE50/PON_2G 表"，但那份固件同时带了 RFE50 与
-# RFE54 两套表（一套固件覆盖多板型），不能反推本板型号。
-[ "$(grep -c 'realtek,rfe-type = <54>' "$DTS")" -eq 2 ] \
-  && ok "R10 DTS 双频均为 RFE54（eFEM，PA/TRSW/LNAON GPIO 才会被路由）" \
-  || bad "R10 DTS RFE54 数量 != 2（双频都必须 eFEM，2.4G 写 50 会完全不出信号）"
-! grep -q 'realtek,rfe-type = <50>' "$DTS" \
-  && ok "R10 DTS 无 RFE50（iFEM 不配 GPIO，2.4G TX 会全哑）" \
-  || bad "R10 DTS 仍残留 rfe-type=50（2.4G 会 RX 正常但完全不发射）"
+# 2026-12-05 决定完全对齐上游 PT1570-H10-CU 的无线方案：
+# 5G RFE54 + cal@2000，2.4G RFE50 + cal@3000。不再沿用本仓库此前
+# "双频 RFE54" 的真机口径（用户已确认照搬上游 50，风险已知）。
+[ "$(grep -c 'realtek,rfe-type = <54>' "$DTS")" -eq 1 ] \
+  && ok "R10 DTS 5G rfe-type=54（与上游 H10-CU 一致）" \
+  || bad "R10 DTS 5G RFE54 数量 != 1"
+[ "$(grep -c 'realtek,rfe-type = <50>' "$DTS")" -eq 1 ] \
+  && ok "R10 DTS 2.4G rfe-type=50（与上游 H10-CU 一致）" \
+  || bad "R10 DTS 2.4G RFE50 数量 != 1"
 grep -q 'reset-gpios = <&gpio_bank3 5 GPIO_ACTIVE_LOW>' "$DTS" \
   && grep -q 'reset-gpios = <&gpio_bank3 6 GPIO_ACTIVE_LOW>' "$DTS" \
   && ok "R10 DTS 两路 PCIe PERST# 已配置（WiFi 卡可枚举）" \
@@ -588,41 +597,6 @@ sec "7e/7f. WiFi 链路口径（旧 symlink/ITB 资产已清，保留在用项�
 [ ! -f files/etc/modules.d/50-rtl-ax-ap ] \
   && ok "旧 rtl_ax_ap 模块加载项已移除" \
   || bad "50-rtl-ax-ap 仍在（会 modprobe 不存在的 rtl_ax_ap）"
-grep -q 'PT1570-R10-5G-' files/etc/uci-defaults/92-pt1570-r10-wifi-default \
-  && grep -q 'PT1570-R10-' files/etc/uci-defaults/92-pt1570-r10-wifi-default \
-  && ok "首启双频 SSID 由 LAN MAC 生成" || bad "92-wifi-default 缺 SSID 派生逻辑"
-for s in 92-pt1570-r10-wifi-default 97-pt1570-r10-wifi24 \
-         98-pt1570-r10-wifi-stability; do
-  ! grep -qE 'pon0\.|pppoe|PPPoE|interface .*wan' "files/etc/uci-defaults/$s" \
-    && ok "$s 无默认 WAN 注入" || bad "$s 混入了默认 WAN 配置"
-done
-
-# ---------------------------------------------------------------
-sec "7g. 5G 法规域 regdb（2026-11-21：缺签名 = 5G 永远不广播）"
-# 真机定位：regulatory.db 无配套 .p7s -> 内核判 regdb 无效 -> world domain(00)
-# -> 5G 信道全 NO-IR -> hostapd 起 5G AP 失败。必须带正确签名的 db+p7s。
-RD=files/lib/firmware/regulatory.db
-RDP=files/lib/firmware/regulatory.db.p7s
-[ "$(stat -c %s "$RD" 2>/dev/null)" = "6348" ] \
-  && [ "$(md5sum "$RD" 2>/dev/null | cut -d' ' -f1)" = "f90f67fbb0bc2f8490c8266557630e92" ] \
-  && ok "regulatory.db 含 CN 规则（6348B, md5 校验）" \
-  || bad "regulatory.db 缺失/损坏（5G 会因 NO-IR 起不来）"
-[ "$(stat -c %s "$RDP" 2>/dev/null)" = "1085" ] \
-  && [ "$(md5sum "$RDP" 2>/dev/null | cut -d' ' -f1)" = "37d15dd7840f35213ce48f59250c8c6a" ] \
-  && ok "regulatory.db.p7s 签名在位（内核验证 regdb 必需）" \
-  || bad "regulatory.db.p7s 缺失/损坏（regdb 会被判 invalid）"
-# 只验脚本内容，不检查本地文件的 +x：Git mode 不可靠（网页上传一律 100644），
-# 执行权限由 workflow 的 "Apply custom rootfs files" 统一 chmod 0755（5b 节已有护栏）。
-grep -q 'iw reg set CN' files/etc/init.d/wifi-regdom \
-  && ok "wifi-regdom 含 regdomain CN 兜底（+x 由 workflow 统一补）" \
-  || bad "wifi-regdom 缺 iw reg set CN（regdomain 可能停在世界域）"
-grep -q 'config_foreach _normalize_24g_radio wifi-device' files/etc/init.d/wifi-regdom \
-  && grep -q 'wireless.$sec.channel=6' files/etc/init.d/wifi-regdom \
-  && grep -q 'wireless.$sec.htmode=HT20' files/etc/init.d/wifi-regdom \
-  && ok "wifi-regdom 含 2.4G 非法信道/带宽兜底" \
-  || bad "wifi-regdom 缺 2.4G 非法配置兜底（保留旧配置时可能无 2.4G 信号）"
-sh -n files/etc/init.d/wifi-regdom 2>/dev/null \
-  && ok "wifi-regdom 语法检查通过" || bad "wifi-regdom 语法错误"
 
 # ---------------------------------------------------------------
 sec "8. 源码树注入深度校验（可选，WRT=源码树时执行）"
@@ -675,12 +649,6 @@ grep -q 'PT1570-R10: EEE/LPI disabled' scripts/patch-upstream.sh \
 grep -q 'NI_EEE_DISABLED=True' scripts/patch-upstream.sh \
   && ok "patch-upstream.sh 有 EEE 关断自检断言" \
   || bad "patch-upstream.sh 缺 EEE 关断自检"
-sh -n files/etc/init.d/wifi-regdom 2>/dev/null \
-  && ok "wifi-regdom 语法检查通过" || bad "wifi-regdom 语法错误"
-grep -q '2.4G channel .*-> 6' files/etc/init.d/wifi-regdom \
-  && grep -q 'htmode=.*HT20' files/etc/init.d/wifi-regdom \
-  && ok "wifi-regdom 含 2.4G channel=6 / htmode=HT20 默认值兜底" \
-  || bad "wifi-regdom 缺 2.4G 默认值兜底"
 
 # ---------------------------------------------------------------
 echo

@@ -133,6 +133,75 @@ if [ -f "$UPSTREAM_WAN" ]; then
   echo "removed upstream default WAN uci-default: 90-tyfza1-pon-wan"
 fi
 
+# ---- 5. rtw89 晶振保留补丁（移植自上游 PT1570-H10-CU，scope 改为 R10）----
+# 上游 refactor commit d887a7eb 新增两个补丁，但只 scope 到
+# youhua,pt1570-h10-cu-2p5g。按 2026-12-05 决定完全对齐上游无线方案，
+# 把 compatible 换成 youhua,pt1570-r10 后植入 rtl 补丁目录（幂等覆盖）。
+RTL_PATCH_DIR="$WRT/package/kernel/mac80211/patches/rtl"
+test -d "$RTL_PATCH_DIR" \
+  || { echo "ERROR: 缺 $RTL_PATCH_DIR（上游 mac80211 backport 布局变了）" >&2; exit 1; }
+# 上游补丁编号断言：workflow Clone 步骤也查这两个文件，提前拦基线回退。
+for p in 104-wifi-rtw89-ap-firmware-variant.patch \
+         121-wifi-rtw89-add-8192xbe.patch; do
+  test -f "$RTL_PATCH_DIR/$p" \
+    || { echo "ERROR: 上游缺 $p（基线回退，workflow Clone 也会挂）" >&2; exit 1; }
+done
+for p in 113-wifi-rtw89-preserve-pt1570-xtal-control.patch \
+         123-wifi-rtw89-preserve-pt1570-8192xb-xtal-trim.patch; do
+  src_patch="$ASSETS/board/patches/$p"
+  test -f "$src_patch" || { echo "ERROR: 缺 $src_patch" >&2; exit 1; }
+  cp -f "$src_patch" "$RTL_PATCH_DIR/$p"
+  grep -qF 'of_machine_is_compatible("youhua,pt1570-r10")' "$RTL_PATCH_DIR/$p" \
+    || { echo "ERROR: $p 的 scope 不是 R10" >&2; exit 1; }
+done
+echo "applied 2 rtw89 XTAL patches (scope: youhua,pt1570-r10)"
+
+# ---- 6. 04_wireless: country CN（上游 board.d 方案，替代原 uci-default 兜底）----
+# 插入独立 case 分支，不依赖上游 h10/tianyi 的 label —— 上游改 label 不会挂。
+WL="$WRT/target/linux/rtl9617c/base-files/etc/board.d/04_wireless"
+if [ ! -f "$WL" ]; then
+  mkdir -p "$(dirname "$WL")"
+  cat > "$WL" <<'EOF'
+#
+# Copyright (C) 2025 OpenWrt.org
+#
+
+. /lib/functions/uci-defaults.sh
+
+board_config_update
+board=$(board_name)
+
+case "$board" in
+esac
+
+board_config_flush
+
+exit 0
+EOF
+  echo "created 04_wireless (upstream file missing)"
+fi
+python3 - "$WL" <<'PY'
+import sys, pathlib
+p = pathlib.Path(sys.argv[1])
+src = p.read_text(encoding='utf-8').replace('\r\n', '\n')
+name = 'youhua,pt1570-r10'
+if name + ')' in src:
+    print('04_wireless already has R10 country=CN')
+else:
+    needle = 'case "$board" in\n'
+    n = src.count(needle)
+    if n != 1:
+        raise SystemExit(f'ERROR: 04_wireless case anchor {n} times (expected 1)')
+    block = (needle + f'{name})\n'
+             '\tucidef_set_country "CN"\n'
+             '\t;;\n')
+    src = src.replace(needle, block, 1)
+    p.write_text(src, encoding='utf-8')
+    print('04_wireless injected R10 country=CN')
+PY
+grep -qF 'youhua,pt1570-r10)' "$WL" \
+  || { echo "ERROR: 04_wireless R10 case 注入失败" >&2; exit 1; }
+
 # ---- 结果校验 ----
 grep -q "SUPPORTED_DEVICES += ${BOARD_NAME}" "$IMG_MK" \
   || { echo "ERROR: SUPPORTED_DEVICES missing in image/Makefile" >&2; exit 1; }

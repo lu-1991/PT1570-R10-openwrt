@@ -11,8 +11,8 @@
 | SoC | Realtek RTL9617C，4×ARM Cortex-A55，target `rtl9617c/generic`（`aarch64_cortex-a55`） |
 | 有线 | 4×GE（内部 GPHY 4 颗），面板标 LAN1–LAN4 |
 | 上行 | PON（`rtl9617c-pon-control` 驱动，外部 feed；**无默认 WAN**，自行配置 VLAN/协议） |
-| 5G | RTL8852CE（PCIe0 → `phy0`），rtw89 mac80211 backport + AP 固件，协议/信道由驱动推导（HE80 / auto） |
-| 2.4G | RTL8192XBE（PCIe1 → `phy1`），同上方案（HE20 / auto） |
+| 5G | RTL8852CE（PCIe0 → `phy0`），rtw89 backport + AP 固件，RFE54 + cal@2000（对齐上游 H10-CU） |
+| 2.4G | RTL8192XBE（PCIe1 → `phy1`），同上方案，RFE50 + cal@3000（照搬上游 H10-CU） |
 | 存储 | SPI NAND + UBI 5 分区；rootfs 以 FIT 子镜像形式挂在 `/dev/fit0` |
 | 按键 | reset(gpio8)、rfkill(gpio99)、lights-toggle(gpio103) |
 | 灯 | 12 颗（internet / los / pon / phone / usb0 / usb1 / power / wps / lan0–3） |
@@ -34,9 +34,15 @@
 |---|---|
 | 管理地址 | `192.168.1.1`（root 无密码，首登请自行设置） |
 | 主机名 | 跟随机型，如 `PT1570-R10` |
-| 5G | SSID `PT1570-R10-5G`，**开放（无密码）** |
-| 2.4G | SSID `PT1570-R10-2.4G`，**开放（无密码）** |
+| 5G / 2.4G | **无可用 WiFi**：SSID=`OpenWrt`、`disabled=1`，需网线进 LuCI 手动启用 |
 | 面板灯 | 跟随真实网口（EPHY0..3 → LAN4..LAN1） |
+
+> **无线口径（2026-12-05 起）**：本仓库已删除全部自研无线方案与兜底
+> （SSID 注入、mac80211.uc 改写、2.4G 兜底、断流缓解、wifi-regdom、hotplug、
+> 自带 regulatory.db），完全对齐上游 PT1570-H10-CU：country=CN 由上游
+> `board.d/04_wireless` 提供，regdb 由 `wireless-regdb` 包提供，晶振保留靠
+> 移植自上游的两枚补丁（scope 改为 R10）。**刷机后看不到 WiFi 是预期行为**，
+> 不是故障；请用网线访问 `192.168.1.1`，在「网络 → 无线」启用并配置。
 
 ---
 
@@ -48,21 +54,18 @@
 ├── diy-part2.sh                    # 加载 .config 之后：默认值定制 + 插件选择 + 两次 defconfig + 硬断言
 ├── configs/
 │   └── youhua_pt1570-r10.config     # 机型无关的基础包集合（机型由 target_model 决定）
-├── files/                           # 原样覆盖进 rootfs
-│   ├── etc/hotplug.d/ieee80211/10-wifi-detect # 无线 add 后重跑 wifi config
-│   ├── etc/uci-defaults/92-pt1570-r10-wifi-default  # 双频首启 SSID/加密
+├── files/                           # 原样覆盖进 rootfs（已无任何无线方案/兜底文件）
 │   ├── etc/init.d/tyfza1-factory            # factory 卷提取（PON serial/MAC/BOSA；WiFi 校准已走 DTS nvmem）
-│   ├── etc/init.d/wifi-regdom               # 开机兜底 regdomain=CN + 2.4G channel=6/HT20
-│   ├── etc/uci-defaults/96-pt1570-r10-leds     # 面板灯 → 真实网口
-│   ├── etc/uci-defaults/97-pt1570-r10-wifi24   # 2.4G 首启兜底
-│   ├── etc/uci-defaults/98-pt1570-r10-wifi-stability  # 断流缓解
-│   ├── etc/uci-defaults/99-pt1570-fit          # 时区/主机名/FIT 接线兜底
-│   └── lib/firmware/regulatory.db(+.p7s)       # 带签名的无线法规库（5G 必需）
+│   ├── etc/uci-defaults/96-pt1570-r10-leds   # 面板灯 → 真实网口
+│   └── etc/uci-defaults/99-pt1570-fit        # 时区/主机名/FIT 接线兜底
 ├── board/
-│   ├── dts/rtl9617c-pt1570-r10.dts  # 板级 DTS（基于 rtk-taurus.dtsi 重写，Taurus compatible）
-│   └── devices/pt1570-r10.mk.inc    # image/Makefile 的 Device 定义片段（新 PON 包名 + rtw89 kmod）
+│   ├── dts/rtl9617c-pt1570-r10.dts  # 板级 DTS（基于 rtk-taurus.dtsi，5G RFE54 / 2.4G RFE50）
+│   ├── devices/pt1570-r10.mk.inc    # image/Makefile 的 Device 定义片段（新 PON 包名 + rtw89 kmod）
+│   └── patches/                     # 移植自上游的 rtw89 晶振保留补丁（scope 改为 R10）
+│       ├── 113-wifi-rtw89-preserve-pt1570-xtal-control.patch
+│       └── 123-wifi-rtw89-preserve-pt1570-8192xb-xtal-trim.patch
 ├── scripts/
-│   ├── apply-board.sh               # 注入 DTS + Device + sysupgrade 白名单（Taurus 树）
+│   ├── apply-board.sh               # 注入 DTS + Device + sysupgrade 白名单 + 晶振补丁 + 04_wireless country CN
 │   ├── overlay-theme.sh             # 拉库 ucode 版 design + 清 argon 残留（适配外部 feed PON 包）
 │   ├── patch-upstream.sh            # 上游修补：fitblk 4MiB 上限 + NI EEE/LPI 关闭
 │   ├── preflight.sh                 # 静态自检，编译前跑，任何 FAIL 立即终止
@@ -84,7 +87,7 @@
 | PON 包 | 外部 feed `crysister/rtl9617c-packages`（`rtl9617c-pon-control` / `luci-app-rtl9617c-pon`） |
 | QoS 包 | 同 feed，`luci-app-rtl9617c-qos-v2` + `kmod-rtl9617c-dpi`（默认） / `luci-app-rtl9617c-qos`（可选） |
 | PE 卸载 | 同 feed，`rtl9617c-pe-offload` + `kmod-rtl9617c-pe` + `luci-app-rtl9617c-pe`（默认编） |
-| WiFi | 上游 mac80211 backport 补丁(100-103) + `kmod-rtw89-8852ce` / `kmod-rtw89-8192xbe` + `rtl*-ap-firmware` 包 |
+| WiFi | 上游 mac80211 backport 补丁（104/121/113/123 等） + `kmod-rtw89-8852ce` / `kmod-rtw89-8192xbe` + `rtl*-ap-firmware` 包；本仓库只移植两枚晶振补丁（scope=R10） |
 | R10 板级 | 本仓库 `board/dts/rtl9617c-pt1570-r10.dts`（基于 `rtk-taurus.dtsi` 重写） |
 
 ### 致谢

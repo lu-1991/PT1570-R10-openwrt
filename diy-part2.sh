@@ -24,7 +24,7 @@ case " $ALL_DEVICES " in
   *" $PROFILE "*) ;;
   *) fail "未知机型 '$PROFILE'（可选：$ALL_DEVICES）" ;;
 esac
-# 主机名/SSID 默认值跟随机型（仍可用环境变量覆盖）
+# 主机名默认值跟随机型（SSID 已不注入：完全对齐上游原生态，首启无 WiFi）
 case "$PROFILE" in
   youhua_pt1570_r10)      MODEL_LABEL="PT1570-R10" ;;
   tianyi_tyfza1_2p5g)     MODEL_LABEL="TYFZA1-2.5G" ;;
@@ -32,14 +32,12 @@ case "$PROFILE" in
 esac
 WRT_IP="${WRT_IP:-192.168.1.1}"
 WRT_NAME="${WRT_NAME:-$MODEL_LABEL}"
-WRT_SSID="${WRT_SSID:-$MODEL_LABEL}"
-# 双频独立 SSID（2026-11-14 真机确定）：5G 带 -5G 后缀，2.4G 带 -2.4G 后缀。
-SSID_5G="${SSID_5G:-${WRT_SSID}-5G}"
-SSID_24G="${SSID_24G:-${WRT_SSID}-2.4G}"
 WRT_TZ="${WRT_TZ:-<+08>-8}"
 WRT_ZONENAME="${WRT_ZONENAME:-Asia/Shanghai}"
-FW_AUTHOR="${FW_AUTHOR:}"
-echo "TARGET_MODEL=$PROFILE (hostname/SSID=$MODEL_LABEL)"
+# 作者署名默认为空（网页改成 ${FW_AUTHOR:} 是 bash 非法语法，会让整个脚本
+# bad substitution 直接退出；用 :- 形式实现同样的"默认空"意图）。
+FW_AUTHOR="${FW_AUTHOR:-}"
+echo "TARGET_MODEL=$PROFILE (hostname=$MODEL_LABEL)"
 
 # ---- 插件选择：来自 workflow_dispatch 的 qos_variant / pe_plugin 输入 ----
 # 6 个插件包来自上游 feeds.conf.default 的 rtl9617c feed
@@ -93,7 +91,6 @@ cfg_set() {  # cfg_set <包名> <y|n>
 }
 
 CFG="package/base-files/files/bin/config_generate"
-WIFI_UC="package/network/config/wifi-scripts/files/lib/wifi/mac80211.uc"
 
 echo "=========================================="
 echo "diy-part2: 默认值定制 + 配置定型"
@@ -145,81 +142,11 @@ else
   fail "未找到 $NET（不是 rtl9617c 源码树？）"
 fi
 
-echo "---- [1b/7] 无线模板（SSID 分频段 / 首启启用） ----"
-# ---- 1b. 无线默认值：首启即启用 + 分频段 SSID ----
-# mac80211.uc 是 /etc/config/wireless 的生成器，必须改掉的行为：
-#   默认把 wifi-iface 写成 disabled='1'（只有 board.json 带 wlan.defaults
-#   才启用，R10 没有），结果"刷完看不到任何 SSID"。
-if [ -f "$WIFI_UC" ]; then
-  command -v python3 >/dev/null 2>&1 \
-    || fail "改写 mac80211.uc 需要 python3"
-  python3 - "$WIFI_UC" "$SSID_24G" "$SSID_5G" <<'PY'
-import sys
-
-path, ssid24, ssid5 = sys.argv[1], sys.argv[2], sys.argv[3]
-# newline="" 关掉换行转换：否则在 Windows 上跑会写出 CRLF，ucode 解析异常
-src = open(path, encoding="utf-8", newline="").read().replace("\r\n", "\n")
-
-# 1) 模板里的"默认值表达式"逐个换成固定值；每处必须唯一命中，否则说明
-#    上游模板已经改了，宁可立刻失败也不要编出一个 SSID 还是 OpenWrt 的固件。
-subs = [
-    ('${defaults?.ssid || "OpenWrt"}',
-     "${defaults?.ssid || (band_name == '2g' ? \"%s\" : \"%s\")}" % (ssid24, ssid5)),
-    ('${defaults?.encryption || encryption}', 'none'),
-    ('${defaults?.key || ""}', ''),
-    ("set ${si}.disabled='${defaults ? 0 : 1}'", "set ${si}.disabled='0'"),
-]
-for old, new in subs:
-    n = src.count(old)
-    if n != 1:
-        sys.exit("ERROR: mac80211.uc 模板片段命中 %d 次（应为 1）：%r" % (n, old))
-    src = src.replace(old, new)
-
-# htmode 推导块保持上游原样：2G/5G 的协议由驱动宣称的能力决定
-# （详见上方注释；原厂固件就是这么工作的）。
-
-open(path, "w", encoding="utf-8", newline="").write(src)
-PY
-  # 改完必须真的落地，否则两小时的编译白跑
-  grep -qF "set \${si}.disabled='0'" "$WIFI_UC" \
-    || fail "mac80211.uc 默认启用改写失败（上游模板变了？）"
-  grep -qF "set \${si}.encryption='none'" "$WIFI_UC" \
-    || fail "mac80211.uc 加密未设为 none"
-  grep -qF "$SSID_24G" "$WIFI_UC" \
-    || fail "2.4G SSID（$SSID_24G）未写入模板"
-  grep -qF "$SSID_5G" "$WIFI_UC" \
-    || fail "5G SSID（$SSID_5G）未写入模板"
-  # 交还驱动推导：模板里不允许再出现我们曾经注入的 htmode 字面量钉死。
-  # 注意只能查 "HT20" 字面量，不能查 `band_name == "2G"` —— 上游模板第 77 行
-  # 本来就是 `if (band_name == "2G") width = 20;`（2G 带宽锁 20MHz），
-  # 2026-11-16 run 43787694475 就是因为把它当标记而误判失败。
-  if grep -qE 'htmode[[:space:]]*=[[:space:]]*"HT20"' "$WIFI_UC"; then
-    fail "mac80211.uc 仍存在 htmode 钉死（应交还驱动推导）"
-  fi
-  # 正向确认：推导块必须是上游原样，否则说明替换脚本把它改坏了
-  grep -qF 'filter(htmode_order, (m) => band[lc(m)])[0]' "$WIFI_UC" \
-    || fail "mac80211.uc 的 htmode 推导块被改动（应交还驱动推导）"
-  echo "✅ 无线默认：5G=$SSID_5G / 2.4G=$SSID_24G，加密=none，首启即启用，htmode 交还驱动推导"
-else
-  echo "::warning::未找到 $WIFI_UC，跳过无线默认值"
-fi
-
-echo "---- [1c/7] 2.4G 开机兜底脚本 ----"
-# ---- 1c. 2.4G 开机兜底：首启阶段补齐 country / 启用 / 不隐藏 ----
-# 编译期改的是"生成器"，前提是刷机时选"不保留配置"；否则 /etc/config/wireless
-# 不会重新生成，等于没改。这里在首启阶段再兜一次。
-# 注意：协议（htmode）与信道同样交还驱动推导，兜底脚本不做钉死 —— 与原厂一致。
-WIFI24=files/etc/uci-defaults/97-pt1570-r10-wifi24
-test -f "$WIFI24" \
-  || fail "缺少 $WIFI24（2.4G 只有编译期改写，重启后可能回退）"
-grep -qE "country='?CN" "$WIFI24" \
-  || fail "$WIFI24 未设置 country=CN"
-if grep -qE "htmode='?[A-Z]+[0-9]+|channel='?[0-9]+" "$WIFI24"; then
-  fail "$WIFI24 不应钉死 htmode / 信道（应交还驱动推导）"
-fi
-echo "✅ 2.4G 开机兜底脚本就位：$WIFI24"
-
-echo "---- [1d/7] 主题：design（kenzok8 feed） ----"
+# 无线默认值已完全移交上游原生态（无线生成器不改写、无 SSID/加密注入、
+# 无 uci-default/hotplug/init.d 兜底）。country=CN 由上游 board.d/04_wireless
+# 提供，注入见 scripts/apply-board.sh。刷机后 SSID=OpenWrt 且默认关闭，
+# 需有线进 LuCI 手动启用 —— 与上游 PT1570-H10-CU 行为一致。
+echo "---- [1b/7] 主题：design（kenzok8 feed） ----"
 # diy-part1.sh 已调 overlay-theme.sh：修 kenzok8 feed 的 luci-theme-design
 # 版本号（apk 合法）、删除厂商 PON 包里 95/97 两个 argon 默认主题脚本，
 # design 自带 30 号脚本设默认。
