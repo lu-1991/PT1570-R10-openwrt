@@ -38,7 +38,7 @@ SSID_5G="${SSID_5G:-${WRT_SSID}-5G}"
 SSID_24G="${SSID_24G:-${WRT_SSID}-2.4G}"
 WRT_TZ="${WRT_TZ:-<+08>-8}"
 WRT_ZONENAME="${WRT_ZONENAME:-Asia/Shanghai}"
-FW_AUTHOR="${FW_AUTHOR:-lu1991}"
+FW_AUTHOR="${FW_AUTHOR:}"
 echo "TARGET_MODEL=$PROFILE (hostname/SSID=$MODEL_LABEL)"
 
 # ---- 插件选择：来自 workflow_dispatch 的 qos_variant / pe_plugin 输入 ----
